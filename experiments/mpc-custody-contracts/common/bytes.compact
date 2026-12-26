@@ -1,0 +1,29 @@
+// Byte helpers. None uses a witness, because a contract that is called by another may not.
+
+circuit hexDigit(n: Uint<8>): Uint<8> { return (n < 10 ? n + 48 : n + 87) as Uint<8>; }
+
+// One byte as two lower case hexadecimal characters.
+circuit hexOf(b: Uint<8>): Vector<2, Uint<8>> {
+  const h8 = b >= 128;
+  const r8 = (b - (h8 ? 128 : 0)) as Uint<8>;
+  const h4 = r8 >= 64;
+  const r4 = (r8 - (h4 ? 64 : 0)) as Uint<8>;
+  const h2 = r4 >= 32;
+  const r2 = (r4 - (h2 ? 32 : 0)) as Uint<8>;
+  const h1 = r2 >= 16;
+  const low = (r2 - (h1 ? 16 : 0)) as Uint<8>;
+  const high = ((h8 ? 8 : 0) + (h4 ? 4 : 0) + (h2 ? 2 : 0) + (h1 ? 1 : 0)) as Uint<8>;
+  return [hexDigit(high), hexDigit(low)];
+}
+
+circuit hexOf32(b: Bytes<32>): Vector<32, Vector<2, Uint<8>>> {
+  return map((x: Uint<8>): Vector<2, Uint<8>> => hexOf(x), b as Vector<32, Uint<8>>);
+}
+
+// Keccak-256 gives big endian bytes and a scalar is read little endian.
+circuit reversed(b: Bytes<32>): Bytes<32> {
+  const v = b as Vector<32, Uint<8>>;
+  return Bytes[
+    v[31], v[30], v[29], v[28], v[27], v[26], v[25], v[24], v[23], v[22], v[21], v[20], v[19], v[18], v[17], v[16],
+    v[15], v[14], v[13], v[12], v[11], v[10], v[9], v[8], v[7], v[6], v[5], v[4], v[3], v[2], v[1], v[0]];
+}

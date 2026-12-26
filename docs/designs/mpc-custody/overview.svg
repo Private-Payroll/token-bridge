@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 1010" role="img" aria-labelledby="ti de"><title id="ti">The mpc-custody design</title><desc id="de">Coming in, tokens go from a person to their deposit address and then to the main address. Going out, the money goes from the main address straight to the address the person named, in a transaction sent by the lane of that person. Sig Network signs for all of these addresses, on orders from the asker on Midnight, and its answers let the token contract create the token.</desc>
+<style>
+.bg{fill:#ffffff}.panel{fill:#f4f4f4;stroke:#9a9a9a}.box{fill:#ffffff;stroke:#444444}
+.t{fill:#1b1b1b;font:600 26px system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+.s{fill:#3d3d3d;font:400 23px system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+.h{fill:#1b1b1b;font:600 24px system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+.l{stroke:#444444;stroke-width:2.5;fill:none}.a{fill:#444444}.d{stroke-dasharray:7 6}
+@media (prefers-color-scheme: dark){.bg{fill:#15171a}.panel{fill:#20242a;stroke:#7a828c}.box{fill:#15171a;stroke:#b8c0ca}
+.t,.h{fill:#f0f3f6}.s{fill:#c9d1d9}.l{stroke:#b8c0ca}.a{fill:#b8c0ca}}
+</style>
+<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="a" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="bg" width="780" height="1010"/>
+<rect class="panel" x="15" y="15" width="750" height="400" rx="14"/><text class="h" x="33" y="47">On Ethereum or Tron: plain addresses</text>
+<rect class="box" x="35" y="95" width="180" height="96" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="125" y="124">Person</text>
+<text class="s" text-anchor="middle" x="125" y="152">any wallet or</text>
+<text class="s" text-anchor="middle" x="125" y="180">exchange</text>
+<rect class="box" x="300" y="95" width="180" height="96" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="390" y="124">Deposit</text>
+<text class="s" text-anchor="middle" x="390" y="152">address</text>
+<text class="s" text-anchor="middle" x="390" y="180">one per person</text>
+<rect class="box" x="565" y="95" width="180" height="96" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="655" y="124">Main</text>
+<text class="s" text-anchor="middle" x="655" y="152">address</text>
+<text class="s" text-anchor="middle" x="655" y="180">all the money</text>
+<path class="l" d="M215 143L298 143" marker-end="url(#m)"/>
+<text class="s" text-anchor="middle" x="256" y="78">1 send</text>
+<path class="l" d="M480 143L563 143" marker-end="url(#m)"/>
+<text class="s" text-anchor="middle" x="522" y="78">2 count</text>
+<rect class="box" x="35" y="285" width="180" height="96" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="125" y="314">Destination</text>
+<text class="s" text-anchor="middle" x="125" y="342">the person</text>
+<text class="s" text-anchor="middle" x="125" y="370">names it</text>
+<rect class="box" x="300" y="285" width="180" height="96" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="390" y="314">Lane</text>
+<text class="s" text-anchor="middle" x="390" y="342">one per</text>
+<text class="s" text-anchor="middle" x="390" y="370">person</text>
+<path class="l" d="M655 191L655 238L125 238L125 283" marker-end="url(#m)"/>
+<text class="s" text-anchor="middle" x="570" y="228">5 withdraw</text>
+<path class="l d" d="M390 285L390 240" marker-end="url(#m)"/>
+<text class="s" text-anchor="start" x="495" y="325">sends that payment,</text>
+<text class="s" text-anchor="start" x="495" y="353">holds no tokens</text>
+<rect class="box" x="35" y="490" width="710" height="90" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="390" y="530">Sig Network&#x27;s group of signers</text>
+<text class="s" text-anchor="middle" x="390" y="558">signs for these addresses, reports what happened</text>
+<path class="l" d="M390 490L390 417" marker-end="url(#m)"/>
+<text class="s" text-anchor="start" x="405" y="460">signatures</text>
+<rect class="panel" x="15" y="660" width="750" height="330" rx="14"/><text class="h" x="33" y="692">On Midnight</text>
+<rect class="box" x="35" y="730" width="300" height="96" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="185" y="759">Asker</text>
+<text class="s" text-anchor="middle" x="185" y="787">keeps requests an hour,</text>
+<text class="s" text-anchor="middle" x="185" y="815">has them signed</text>
+<rect class="box" x="445" y="730" width="300" height="96" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="595" y="759">Token contract</text>
+<text class="s" text-anchor="middle" x="595" y="787">creates the token,</text>
+<text class="s" text-anchor="middle" x="595" y="815">keeps the records</text>
+<path class="l" d="M337 765L443 765" marker-end="url(#m)" marker-start="url(#m)"/>
+<text class="s" text-anchor="middle" x="390" y="745">orders</text>
+<path class="l" d="M215 730L215 582" marker-end="url(#m)"/>
+<text class="s" text-anchor="start" x="230" y="630">requests</text>
+<path class="l" d="M595 580L595 728" marker-end="url(#m)"/>
+<text class="s" text-anchor="start" x="610" y="630">3 answer</text>
+<rect class="box" x="220" y="892" width="340" height="84" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="390" y="929">The person on Midnight</text>
+<text class="s" text-anchor="middle" x="390" y="957">holds the token</text>
+<path class="l" d="M645 826L645 928L562 928" marker-end="url(#m)"/>
+<text class="s" text-anchor="start" x="655" y="900">4 mint</text>
+<path class="l" d="M220 928L135 928L135 828" marker-end="url(#m)"/>
+<text class="s" text-anchor="start" x="150" y="872">5 withdraw</text>
+</svg>

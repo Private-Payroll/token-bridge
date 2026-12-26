@@ -1,0 +1,11 @@
+pragma language_version >= 0.29;
+import CompactStandardLibrary;
+import "@sig-net/midnight/src/Signet";
+
+// Our own stand-in with the Signer's interface, for local runs only. It keeps what it was told.
+export ledger lastId: RequestId;
+export ledger lastNotice: SignBidirectionalEventNotification;
+export circuit signBidirectional(requestId: RequestId, notification: SignBidirectionalEventNotification): [] {
+  lastId = disclose(requestId);
+  lastNotice = disclose(notification);
+}

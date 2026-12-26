@@ -1,0 +1,11 @@
+pragma language_version >= 0.29;
+import CompactStandardLibrary;
+import "@sig-net/midnight/src/Signet";
+
+// Lets the local run work out the text that the signers sign, with their own published module.
+export { OutputKind };
+export pure circuit digest(id: RequestId, height: Uint<64>, kind: OutputKind, size: Uint<64>, hash: Bytes<32>): Bytes<32> {
+  return calculateSignetAttestationDigestV1(id, height, kind, size, hash);
+}
+export pure circuit hashOfWord(output: Bytes<32>): Bytes<32> { return calculateAttestedOutputHashV1<32>(output); }
+export pure circuit hashOfNothing(): Bytes<32> { return calculateAttestedOutputHashV1<0>(default<Bytes<0>>); }

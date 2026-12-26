@@ -8,24 +8,11 @@ this page in [comparison.md](comparison.md).
 Let a person or a company bring dollar tokens they hold on another network onto
 Midnight, and take them out again. First networks: Ethereum (USDC and USDT) and
 Tron (USDT). On Midnight the result is an ordinary public (unshielded) token, so
-any contract or application can use it without knowing about the bridge. Two bridges'
+any contract or application can use it without knowing about the bridge.
+To come in or go out, though, one needs a person's address on Midnight: a contract
+cannot be the receiver of a deposit, nor of a returned withdrawal. Two bridges'
 tokens never mix, because the contract that creates a token is part of its kind
-([E20](evidence.md#e20)).
-
-## Words used here
-
-| Word | Meaning |
-|---|---|
-| outside network | the network the dollars come from: Ethereum or Tron |
-| the bridge | the contracts on Midnight that create the token and ask for payments out |
-| the token | what the bridge creates on Midnight, one kind for each outside token |
-| to count a deposit | to move it from "can go back" to "stands behind the token" |
-| the messenger | the service that signs outside transactions the bridge asks for, and reports what happened to them. In both designs it is [Sig Network](https://github.com/sig-net/mpc) |
-| request, answer | what the bridge asks the messenger to sign, and the messenger's signed report (its attestation): executed, failed, or unviable, meaning it can never land ([E5](evidence.md#e5)) |
-| final block | a block its network will not undo (finalized on Ethereum, solidified on Tron). The messenger acts on nothing else ([E4](evidence.md#e4)) |
-| account number | the number each Ethereum transaction of an address carries (its nonce). Ethereum accepts each number once |
-| fails | a transaction that is in a block and had no effect (it reverted) |
-| healthy | the messenger signs, watches the outside network and answers. One answer may still be late, lost or impossible to give |
+([standard-library.compact:118-120](https://github.com/LFDT-Minokawa/compact/blob/60d8bf03033698ffcad47d905f861fcfae639859/compiler/standard-library.compact#L118-L120)). Words are explained in the [glossary](glossary.md).
 
 ## What must hold
 

@@ -1,0 +1,25 @@
+// The addresses and the answer key that the signers derive for one asking contract.
+
+struct AnswerKeyText { head: Bytes<54>; sender: Vector<32, Vector<2, Uint<8>>>; }
+struct AddressText {
+  head: Bytes<56>;
+  sender: Vector<32, Vector<2, Uint<8>>>;
+  colon: Bytes<1>;
+  path: Vector<32, Vector<2, Uint<8>>>;
+}
+
+circuit answerKeyOf(root: Secp256k1Point, sender: ContractAddress): Secp256k1Point {
+  const e = reversed(keccak256<AnswerKeyText>(AnswerKeyText {
+    head: "sig.network derivation:2:attestation:midnight:mainnet:",
+    sender: hexOf32(sender.bytes) })) as Secp256k1Scalar;
+  return ecAdd(root, ecMulGenerator(e));
+}
+
+circuit addressOf(root: Secp256k1Point, sender: ContractAddress, path: Bytes<32>): Bytes<20> {
+  const e = reversed(keccak256<AddressText>(AddressText {
+    head: "sig.network derivation:2:bidirectional:midnight:mainnet:",
+    sender: hexOf32(sender.bytes),
+    colon: ":",
+    path: hexOf32(path) })) as Secp256k1Scalar;
+  return secp256k1EthereumAddress(ecAdd(root, ecMulGenerator(e)));
+}

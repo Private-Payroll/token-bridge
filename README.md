@@ -1,47 +1,45 @@
 # Token bridge
 
-**This is research. Nothing here is built, and neither design is chosen.** The documents
-are published so that people who know Midnight, Sig Network, Ethereum and Tron can say
-what is wrong with them before any code is written.
+**This is research. Nothing is deployed, nothing is ready for use, and neither design is chosen.** The designs are published so that people who know Midnight, Sig Network, Ethereum and Tron can say what is wrong with them before anything is built.
 
-The question: can a person bring dollar tokens (USDC, USDT) from Ethereum or Tron onto
-[Midnight](https://midnight.network) and take them out again, through contracts that
-nobody holds a key to, so that the money cannot get stuck?
+The question: can a person bring dollar tokens (USDC, USDT) from Ethereum or Tron onto [Midnight](https://midnight.network) and take them out again, through contracts that nobody holds a key to, so that the money cannot get stuck?
 
-Both designs use [Sig Network](https://github.com/sig-net/mpc) as the messenger between
-the networks. A contract on Midnight asks it to sign a transaction on the other network,
-and it reports back what happened. This project is independent of Sig Network and of the
-Midnight Foundation, and neither has reviewed it.
+Both designs use [Sig Network](https://github.com/sig-net/mpc) as the messenger between the networks: a contract on Midnight asks it to sign a transaction on the other network, and it reports back what happened. This project is independent of Sig Network and of the Midnight Foundation, and neither has reviewed it.
 
-## The two designs
+![Side by side. Lockbox: a deposit waits in a contract on the outside network, from which its owner can take it back until it is counted. mpc-custody: a deposit waits at an address that only Sig Network's signers can sign for. On Midnight both have the same two contracts.](docs/designs/side-by-side.svg)
 
-| | [Lockbox](docs/designs/lockbox.md) | [Direct](docs/designs/direct.md) |
+| | [lockbox](docs/designs/lockbox/README.md) | [mpc-custody](docs/designs/mpc-custody/README.md) |
 |---|---|---|
-| Where the money waits | in a small contract on Ethereum or Tron | at plain addresses that Sig Network signs for |
+| Who holds the money | a small contract on Ethereum or Tron | Sig Network's group of signers, at plain addresses |
 | Contracts | two on Midnight, one outside | two on Midnight |
 | If Sig Network disappears | deposits not yet counted come back; the rest is lost | everything is lost |
-| Paying in straight from an exchange | no | yes |
+| Paying in straight from an exchange | no | yes, by design |
+| How far it is specified | first page only, the rest is being written | in full |
 
-[The comparison](docs/comparison.md) has the rest, with a recommendation.
-
-## What to read
+## What to read first
 
 | If you | Read |
 |---|---|
 | have ten minutes | [the comparison](docs/comparison.md) |
+| want to find the hole | [mpc-custody](docs/designs/mpc-custody/README.md), then its [invariants](docs/designs/mpc-custody/invariants.md): each says why it holds and what shows it |
+| would build it | its [contracts](docs/designs/mpc-custody/contracts.md) and [messages](docs/designs/mpc-custody/messages.md) |
 | work on Midnight or Sig Network | [the open questions](docs/open-questions.md): one list for each |
-| want to find the hole | [the requirements](docs/requirements.md), then either design, then [the threat model](docs/threat-model.md) |
-| doubt a claim | [the evidence](docs/evidence.md): each one with the public file and commit it was read in |
+| doubt a number | [the experiments](experiments/README.md) print it. A claim about somebody else's system has its source beside it |
 
-## How to comment
+[docs/README.md](docs/README.md) is the map of everything.
 
-Open an issue. [CONTRIBUTING.md](CONTRIBUTING.md) says what helps most.
+## Status
 
-## What happens next
+| | |
+|---|---|
+| Design | proposed, open to comment. [The decisions](docs/README.md#the-decisions) are written down |
+| Code | [experiments](experiments/README.md) only: contracts that compile and run together in a local machine, and a model |
+| Never done | a real proof, a deployment, a run with Sig Network's nodes, an audit |
+| Next | comments; the rest of the lockbox specification; a choice between the designs, with its reasons |
 
-1. Comments from the Midnight and Sig Network teams, and from anyone else.
-2. A choice between the designs, written down with its reasons in `docs/decisions/`.
-3. Only then code, starting with the measurements that could still end the chosen design.
+## Comments and problems
+
+Open an issue: [CONTRIBUTING.md](CONTRIBUTING.md) says what helps most. If what you found also affects something that is live, [SECURITY.md](SECURITY.md) says what to do.
 
 ## Licence
 

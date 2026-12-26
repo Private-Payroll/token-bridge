@@ -1,0 +1,20 @@
+// An order and the caller's Tron fields, made into the exact request the signers read.
+
+export struct Fees { refBytes: Bytes<2>; refHash: Bytes<8>; made: Uint<64>; ends: Uint<64>; limit: Uint<64>; }
+
+circuit requestOf(sender: ContractAddress, o: Order, f: Fees): SignBidirectionalEventV1<TronTriggerSmartContractTxParams<3>, 32, 0> {
+  assert(f.limit > 0 && f.limit <= 15000000000, "fee limit out of range");
+  assert(f.ends >= 86400 && blockTimeGte((f.ends - 86400) as Uint<64>), "expires more than a day ahead");
+  const tx = TronTriggerSmartContractTxParams<3> {
+    refBlockBytes: f.refBytes, refBlockHash: f.refHash, timestamp: f.made, expiration: (f.ends * 1000) as Uint<64>,
+    feeLimit: f.limit, contractAddress: tronAddress(o.asset), callValue: 0,
+    calldata: some<EvmCalldata<3>>(EvmCalldata<3> { selector: o.selector, noWords: o.wordCount, words: o.words }) };
+  assertTronTriggerSmartContractTxParamsV1<3>(tx);
+  return constructSignBidirectionalEventV1<TronTriggerSmartContractTxParams<3>, 32>(
+    2, sender, o.path, MPCSignatureAlgorithm.ecdsa, TxParamType.tronTriggerSmartContract, tx, tronCaip2Id(),
+    MPCDestination.unused, pad(64, ""), schemaOf(o.returnsValue));
+}
+
+circuit idOf(r: SignBidirectionalEventV1<TronTriggerSmartContractTxParams<3>, 32, 0>): RequestId {
+  return calculateTronTriggerSmartContractRequestIdV1<3, 32>(r);
+}

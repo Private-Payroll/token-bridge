@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 1080" role="img" aria-labelledby="ti de"><title id="ti">The two designs side by side</title><desc id="de">Left, lockbox: a deposit waits in a contract on the outside network, and its owner can take it back without anybody until it is counted. Right, mpc-custody: a deposit waits at an address that only Sig Network can sign for. Both use the same signers and two contracts on Midnight. If Sig Network stops, the lockbox gives back what is not counted, and mpc-custody gives back nothing.</desc>
+<style>
+.bg{fill:#ffffff}.panel{fill:#f4f4f4;stroke:#9a9a9a}.box{fill:#ffffff;stroke:#444444}
+.t{fill:#1b1b1b;font:600 26px system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+.s{fill:#3d3d3d;font:400 23px system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+.h{fill:#1b1b1b;font:600 24px system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+.l{stroke:#444444;stroke-width:2.5;fill:none}.a{fill:#444444}.d{stroke-dasharray:7 6}
+@media (prefers-color-scheme: dark){.bg{fill:#15171a}.panel{fill:#20242a;stroke:#7a828c}.box{fill:#15171a;stroke:#b8c0ca}
+.t,.h{fill:#f0f3f6}.s{fill:#c9d1d9}.l{stroke:#b8c0ca}.a{fill:#b8c0ca}}
+</style>
+<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="a" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="bg" width="780" height="1080"/>
+<rect class="panel" x="15" y="15" width="365" height="520" rx="14"/><text class="h" x="33" y="47">lockbox</text>
+<rect class="panel" x="400" y="15" width="365" height="520" rx="14"/><text class="h" x="418" y="47">mpc-custody</text>
+<rect class="box" x="35" y="75" width="325" height="60" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="197.5" y="114">Person</text>
+<rect class="box" x="420" y="75" width="325" height="60" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="582.5" y="114">Person</text>
+<rect class="panel" x="35" y="215" width="325" height="210" rx="14"/><text class="h" x="53" y="247">One contract, the lockbox</text>
+<rect class="box" x="55" y="265" width="285" height="60" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="197.5" y="304">not counted yet</text>
+<rect class="box" x="55" y="350" width="285" height="60" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="197.5" y="389">counted</text>
+<path class="l" d="M70 135L70 213" marker-end="url(#m)"/>
+<text class="s" text-anchor="start" x="84" y="183">deposit</text>
+<path class="l" d="M325 213L325 137" marker-end="url(#m)"/>
+<text class="s" text-anchor="end" x="311" y="183">refund</text>
+<path class="l" d="M197 325L197 348" marker-end="url(#m)"/>
+<rect class="panel" x="420" y="215" width="325" height="210" rx="14"/><text class="h" x="438" y="247">Plain addresses</text>
+<rect class="box" x="440" y="265" width="285" height="60" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="582.5" y="304">deposit address</text>
+<rect class="box" x="440" y="350" width="285" height="60" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="582.5" y="389">main address</text>
+<path class="l" d="M455 135L455 213" marker-end="url(#m)"/>
+<text class="s" text-anchor="start" x="469" y="183">send</text>
+<path class="l" d="M710 213L710 137" marker-end="url(#m)"/>
+<text class="s" text-anchor="end" x="696" y="183">send back</text>
+<path class="l" d="M582 325L582 348" marker-end="url(#m)"/>
+<text class="s" text-anchor="middle" x="197" y="470">a refund needs nobody,</text>
+<text class="s" text-anchor="middle" x="197" y="498">until it is counted</text>
+<text class="s" text-anchor="middle" x="582" y="470">every step out of an</text>
+<text class="s" text-anchor="middle" x="582" y="498">address needs the signers</text>
+<rect class="box" x="35" y="598" width="710" height="82" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="390" y="634">Sig Network&#x27;s group of signers</text>
+<text class="s" text-anchor="middle" x="390" y="662">the same in both designs</text>
+<path class="l" d="M197 600L197 537" marker-end="url(#m)"/>
+<path class="l" d="M582 600L582 537" marker-end="url(#m)"/>
+<rect class="panel" x="15" y="740" width="750" height="130" rx="14"/><text class="h" x="33" y="772">On Midnight</text>
+<rect class="box" x="170" y="785" width="240" height="66" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="290" y="827">Asker</text>
+<rect class="box" x="470" y="785" width="270" height="66" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="605" y="827">Token contract</text>
+<path class="l" d="M410 818L468 818" marker-end="url(#m)" marker-start="url(#m)"/>
+<path class="l" d="M390 740L390 678" marker-end="url(#m)" marker-start="url(#m)"/>
+<text class="h" text-anchor="middle" x="390" y="915">If Sig Network stops for good</text>
+<rect class="box" x="35" y="935" width="325" height="120" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="197.5" y="976">uncounted: back</text>
+<text class="s" text-anchor="middle" x="197.5" y="1004">counted: lost, unless</text>
+<text class="s" text-anchor="middle" x="197.5" y="1032">a rescue was built in</text>
+<rect class="box" x="420" y="935" width="325" height="120" rx="9" stroke-width="2"/>
+<text class="t" text-anchor="middle" x="582.5" y="1004">everything is lost</text>
+</svg>

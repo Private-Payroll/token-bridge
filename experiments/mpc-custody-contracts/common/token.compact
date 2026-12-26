@@ -1,0 +1,75 @@
+// The part of the token contract that is the same on both networks. `rebuilt` and `outsideChain` come from the including file.
+
+circuit orderFor(path: Bytes<32>, asset: Bytes<20>, selector: Bytes<4>, wordCount: Uint<16>, words: Vector<3, Bytes<32>>): Order {
+  return Order { chainId: outsideChain(), path: path, asset: asset, selector: selector, wordCount: wordCount, words: words,
+    returnsValue: listed.member(asset) ? listed.lookup(asset).returnsValue : false };
+}
+
+// Moves a deposit to the main address.
+circuit collectionOf(to: UserAddress, index: Uint<64>, asset: Bytes<20>, amount: Uint<64>): Order {
+  return orderFor(depositPath(to, index), asset, transferSelector(), 2,
+    [evmAddressAbiWord(mainAddress), numericAbiWord(amount), pad(32, "")]);
+}
+
+// Pays a withdrawal out of the main address, through its lane.
+circuit paymentOf(w: Withdrawal): Order {
+  return orderFor(w.lane, w.asset, transferFromSelector(), 3,
+    [evmAddressAbiWord(mainAddress), evmAddressAbiWord(w.dest), numericAbiWord(w.amount)]);
+}
+
+export circuit count(asset: Bytes<20>, amount: Uint<64>, to: UserAddress, index: Uint<64>): Order {
+  const a = disclose(asset); const m = disclose(amount);
+  assert(listed.member(a), "token not listed");
+  assert(m > 0 && m >= listed.lookup(a).smallest, "amount too small");
+  return collectionOf(disclose(to), disclose(index), a, m);
+}
+
+export circuit mint(answer: RespondBidirectionalEventV1, asset: Bytes<20>, amount: Uint<64>, to: UserAddress, index: Uint<64>, f: Fees): [] {
+  const a = disclose(answer); const t = disclose(asset); const m = disclose(amount); const u = disclose(to);
+  assert(listed.member(t), "token not listed");
+  assert(a.requestId == rebuilt(collectionOf(u, disclose(index), t, m), disclose(f)), "answer to another request");
+  assert(verifyRespondBidirectionalAttestationV1(a, answerKey), "answer not signed by the signers");
+  assert(a.outputKind == OutputKind.executed, "the transfer did not happen");
+  assert(!created.member(a.requestId), "already created");
+  created.insert(a.requestId);
+  mintUnshieldedToken(tokenDomain(t), m, right<ContractAddress, UserAddress>(u));
+}
+
+export circuit ticket(to: UserAddress, index: Uint<64>, dest: Bytes<20>, until: Uint<64>): [] {
+  const u = disclose(to);
+  const t = Ticket { path: depositPath(u, disclose(index)), dest: disclose(dest), until: disclose(until) };
+  const domain = ticketDomain(t.path, t.dest, t.until);
+  assert(blockTimeLt(t.until), "the ticket has ended");
+  assert(blockTimeGte((t.until - 86400) as Uint<64>), "ends more than a day ahead");
+  assert(!tickets.member(domain), "this ticket was already made");
+  tickets.insert(domain, t);
+  mintUnshieldedToken(domain, 1, right<ContractAddress, UserAddress>(u));
+}
+
+// Forgets a ticket that has ended. Anyone may, so the state does not keep what nobody can use.
+export circuit dropTicket(domain: Bytes<32>): [] {
+  const d = disclose(domain);
+  assert(tickets.member(d), "no such ticket");
+  assert(blockTimeGte(tickets.lookup(d).until), "the ticket has not ended");
+  tickets.remove(d);
+}
+
+export circuit sendOut(asset: Bytes<20>, amount: Uint<128>, dest: Bytes<20>, to: UserAddress, index: Uint<64>, until: Uint<64>): Order {
+  const d = disclose(dest); const end = disclose(until); const path = depositPath(disclose(to), disclose(index));
+  assert(blockTimeLt(end), "the ticket has ended");
+  assert(d != mainAddress, "address not allowed");
+  const domain = ticketDomain(path, d, end);
+  receiveUnshielded(tokenType(domain, kernel.self()), 1);
+  tickets.remove(domain);
+  return orderFor(path, disclose(asset), transferSelector(), 2,
+    [evmAddressAbiWord(d), numericAbiWord(disclose(amount)), pad(32, "")]);
+}
+
+export circuit openLane(asset: Bytes<20>, commitment: Bytes<32>): Order {
+  const a = disclose(asset);
+  assert(listed.member(a), "token not listed");
+  const lane = disclose(addressOf(rootKey, asker, lanePath(commitment)));
+  return orderFor(mainPath(), a, approveSelector(), 2,
+    [evmAddressAbiWord(lane), Bytes[255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+      255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255], pad(32, "")]);
+}

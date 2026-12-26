@@ -1,0 +1,81 @@
+pragma language_version >= 0.29;
+import CompactStandardLibrary;
+import "@sig-net/midnight/src/Signet";
+include "../common/bytes";
+include "../common/derive";
+include "../common/order";
+include "request";
+
+export struct Listing { returnsValue: Boolean; smallest: Uint<64>; }
+export struct Withdrawal { asset: Bytes<20>; amount: Uint<64>; dest: Bytes<20>; back: UserAddress; lane: Bytes<32>; nonce: Uint<64>; }
+
+// What a ticket does. Its kind is only a hash of this.
+export struct Ticket { path: Bytes<32>; dest: Bytes<20>; until: Uint<64>; }
+
+export sealed ledger asker: ContractAddress;
+export sealed ledger rootKey: Secp256k1Point;
+export sealed ledger chainId: Uint<64>;
+export sealed ledger listed: Map<Bytes<20>, Listing>;
+export sealed ledger answerKey: Secp256k1Point;
+export sealed ledger mainAddress: Bytes<20>;
+export ledger created: Set<RequestId>;
+export ledger withdrawals: Map<RequestId, Withdrawal>;
+export ledger laneMark: Map<Bytes<32>, Uint<64>>;
+export ledger tickets: Map<Bytes<32>, Ticket>;
+
+constructor(askerAddress: ContractAddress, root: Secp256k1Point, chain: Uint<64>, assets: Vector<2, Bytes<20>>, listings: Vector<2, Listing>) {
+  assert(root != default<Secp256k1Point>, "no root key");
+  asker = disclose(askerAddress);
+  rootKey = disclose(root);
+  const key = disclose(answerKeyOf(root, askerAddress));
+  assert(key != default<Secp256k1Point>, "no answer key");
+  answerKey = key;
+  mainAddress = disclose(addressOf(root, askerAddress, mainPath()));
+  chainId = disclose(chain);
+  for (const i of 0..2) {
+    const a = disclose(assets[i]);
+    assert(a != default<Bytes<20>> && !listed.member(a), "empty or repeated token");
+    listed.insert(a, disclose(listings[i]));
+  }
+}
+
+circuit rebuilt(o: Order, f: Fees): RequestId { return idOf(requestOf(asker, o, f)); }
+circuit outsideChain(): Uint<64> { return chainId; }
+include "../common/token";
+
+export circuit withdraw(asset: Bytes<20>, amount: Uint<64>, dest: Bytes<20>, back: UserAddress, secret: Bytes<32>, f: Fees): Order {
+  const a = disclose(asset); const m = disclose(amount); const d = disclose(dest); const g = disclose(f);
+  assert(listed.member(a), "token not listed");
+  assert(m > 0, "nothing to pay");
+  assert(d != default<Bytes<20>> && d != mainAddress, "address not allowed");
+  const lane = lanePath(disclose(laneCommitment(secret)));
+  assert(g.nonce == (laneMark.member(lane) ? laneMark.lookup(lane) : 0), "not the lane's next number");
+  laneMark.insert(lane, (g.nonce + 1) as Uint<64>);
+  receiveUnshielded(tokenType(tokenDomain(a), kernel.self()), m);
+  const w = Withdrawal { asset: a, amount: m, dest: d, back: disclose(back), lane: lane, nonce: g.nonce };
+  const o = paymentOf(w);
+  withdrawals.insert(rebuilt(o, g), w);
+  return o;
+}
+
+export circuit sendAgain(first: RequestId, f: Fees): Order {
+  const id = disclose(first);
+  assert(withdrawals.member(id), "no such withdrawal");
+  const w = withdrawals.lookup(id);
+  assert(disclose(f).nonce == w.nonce, "not this withdrawal's number");
+  return paymentOf(w);
+}
+
+export circuit finish(answer: RespondBidirectionalEventV1, first: RequestId, f: Fees): [] {
+  const a = disclose(answer); const id = disclose(first); const g = disclose(f);
+  assert(withdrawals.member(id), "no such withdrawal");
+  const w = withdrawals.lookup(id);
+  assert(g.nonce == w.nonce, "not this withdrawal's number");
+  assert(a.requestId == rebuilt(paymentOf(w), g), "answer to another request");
+  assert(verifyRespondBidirectionalAttestationV1(a, answerKey), "answer not signed by the signers");
+  assert(a.outputKind != OutputKind.unviable, "another attempt may have landed");
+  withdrawals.remove(id);
+  if (a.outputKind != OutputKind.executed) {
+    mintUnshieldedToken(tokenDomain(w.asset), w.amount, right<ContractAddress, UserAddress>(w.back));
+  }
+}
