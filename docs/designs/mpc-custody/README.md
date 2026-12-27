@@ -66,11 +66,9 @@ There is **no limit on the total.** An exact one is not possible here, and a sof
 
 ## Options left open
 
+Two about clearing requests are [the same in both designs](../shared.md#two-options-left-open).
+
 **A soft limit on the total.** Midnight's `Counter` can be raised without reading it, and asking whether it is below a limit publishes only yes or no ([midnight-ledger.ss:712-731](https://github.com/LFDT-Minokawa/compact/blob/60d8bf03033698ffcad47d905f861fcfae639859/compiler/midnight-ledger.ss#L712-L731)), so people would collide only when the answer turns over. `count` could refuse above the limit. It would not be exact: transfers already signed still land, and `mint` must never refuse them.
-
-**Clearing while asking.** Each asking circuit could remove two old requests itself, for about 400 rows, so that a bridge in use never fills up by neglect. The cost: when somebody else removed one of them first, the person's own transaction is refused with it.
-
-**A shorter wait before clearing.** With ten minutes and not an hour, a flood needs about 26 requests a second on Ethereum, not 4 ([N9](../../open-questions.md#for-sig-network)).
 
 **No way back before counting.** `ticket` and `sendOut` could go: a person would count and then withdraw. Two circuits fewer in one contract, one in the other. The cost: a token that is not listed, or too small an amount, would be lost at a deposit address.
 

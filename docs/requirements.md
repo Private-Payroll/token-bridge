@@ -31,8 +31,7 @@ tokens never mix, because the contract that creates a token is part of its kind
 
 - **Privacy on the way.** Both designs show the outside address, the amount and the
   Midnight address in public. Making the token private is a later, separate step.
-- **Protection from a stolen messenger key.** Neither design has it. Both say what it
-  would cost.
+- **Protection from a stolen messenger key.** Neither design has it, and both say so.
 - **More than one messenger.** Out of scope here, and an [open question](open-questions.md).
 
 ## A limit no design here escapes

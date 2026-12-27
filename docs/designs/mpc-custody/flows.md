@@ -20,7 +20,7 @@ One diagram for every way in and out on each network, then one for every failure
 4. [An answer cannot be given](#an-answer-cannot-be-given)
 5. [A token behaves oddly](#a-token-behaves-oddly)
 6. [A stranger interferes](#a-stranger-interferes)
-7. [A stranger floods the bridge](#a-stranger-floods-the-bridge)
+7. [A stranger floods the bridge](../shared.md#a-stranger-floods-the-bridge): the same in both designs
 8. [The page closes, the device is lost](#the-page-closes-the-device-is-lost)
 9. [The outside address refuses the money](#the-outside-address-refuses-the-money)
 10. [An issuer freezes the bridge's money](#an-issuer-freezes-the-bridges-money)
@@ -30,20 +30,9 @@ One diagram for every way in and out on each network, then one for every failure
 
 ## How to read the diagrams
 
-| Name | Who |
-|---|---|
-| Person | whoever the money belongs to, with a Midnight wallet and an outside wallet or an exchange account |
-| Anyone | the person, an application, or a stranger who helps. It needs a Midnight wallet for calls to the contracts, and coin of the outside network to send fee money |
-| Asker, Token contract | the two contracts on Midnight |
-| Signers | Sig Network's group. Notices reach it through its Signer contract, and its signatures and answers come back through its Responder contract, as public events |
-| Ethereum, Tron | the outside network, with the bridge's addresses on it |
+Who takes part, what `(...)` stands for, and what a bundle and "final" are: [shared.md](../shared.md#how-to-read-the-diagrams).
 
-- **What goes into each call,** written `(...)` here, is in [contracts.md](contracts.md#interface). Whoever makes it also chooses the outside transaction's fields: on Ethereum the nonce and the fees, read from the address on Ethereum; on Tron the reference block, the expiry and the fee limit.
-- A **call into the asker** also calls the token contract and the Signer. It is one Midnight transaction with three proofs, and all of it happens or none.
-- **A bundle** hands several Ethereum transactions together to those who build blocks, to be included all or none ([glossary](../../glossary.md)). None has been tried. Without one, send the fee money and the signed transaction right after each other.
-- **"When final"** is a wait for the network named: the signers act on nothing else ([Midnight](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/chain-signatures/chain-midnight/src/indexer.rs#L787), [Ethereum](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/chain-signatures/chain-ethereum/src/finalized_head.rs#L224-L228), [Tron](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/chain-signatures/chain-tron/src/client.rs#L98-L113)).
-- **Fees on Midnight** are not known yet. The tables count transactions and proofs instead.
-- **Fees outside** are typical figures for USDC and USDT, not measured, except where a source is named.
+- **Fees outside** are typical figures for USDC and USDT, not measured, except where a source is named. With the plain token that OpenZeppelin publishes, the same steps take less, measured in [a local Ethereum machine](../../../experiments/mpc-custody-contracts/README.md): a transfer 34,460 gas, or 51,560 to an address that holds none of the token; opening a lane 46,671; a payment 37,270 or 54,370; and 21,000 to send fee money. So coming in takes about 107,000 in all, and going out 58,000 to 75,000.
 
 ## Setting up
 
@@ -56,12 +45,12 @@ sequenceDiagram
     participant E as Everybody
     D->>A: deploy, no maintenance authority
     D->>T: deploy with the asker's address and the values
-    Note over T: the constructor works out the<br/>answer key and the main address
+    Note over T: the constructor<br/>works out the answer<br/>key and the main<br/>address
     D->>A: pair(token contract)
     D->>E: publishes the source, these values and both nonces
     E->>E: works out both contracts' addresses from them
     E->>A: read: which token contract
-    Note over E: Use it only if all of it fits
+    Note over E: Use it only if all<br/>of it fits
 ```
 
 The [checks](../../architecture.md#checking-a-bridge-before-using-it) are not a formality: a bridge that names all the right values can still belong to its deployer.
@@ -323,7 +312,7 @@ sequenceDiagram
     end
 ```
 
-There is one signed payment and never a second. To try again, the person waits for the token and withdraws again. If the signers were never told, or forgot, `remind` announces the same request once more, also after the expiry.
+There is one signed payment and never a second. To try again, the person waits for the token and withdraws again. If the signers were never told, or forgot, `remind` announces the same request once more, also after the expiry, but it has to be soon: see [`remind`](contracts.md#remind-tron).
 
 Costs: as on Ethereum on the Midnight side. The payment on Tron has not been estimated; it moves the same token once, and an allowance is read and written besides.
 
@@ -340,14 +329,14 @@ sequenceDiagram
     P->>E: goes on sending tokens to the deposit address
     P->>A: count, or sendOut, or withdraw
     A->>S: signBidirectional(request id)
-    Note over S: no signature, no answer, ever
-    Note over E: everything at every address<br/>of the bridge stays there
+    Note over S: no signature, no<br/>answer, ever
+    Note over E: everything at every<br/>address of the<br/>bridge stays there
     Note over P: the token on Midnight<br/>can still be moved,<br/>and never paid out
 ```
 
 **Lost:** everything, counted or not, and what people send until somebody notices. It cannot be told from a long silence, during which everything waits and nothing is lost. The same happens if the signers stop signing for key version 2 ([lib.rs:21-30](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/signet-primitives/src/lib.rs#L21-L30)).
 
-**What an application does:** it shows no deposit address when it has seen no recent answer on that network. A node with no Tron connection signs, and does not answer until it has one ([mod.rs:922-928](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/chain-signatures/node/src/cli/mod.rs#L922-L928)), so a recent signature is not enough.
+**What an application does:** it shows no deposit address when it has seen no recent answer on that network. A recent signature is not enough: [why](../../architecture.md#7-how-a-bridge-is-deployed-and-paired).
 
 ## The messenger's key is stolen
 
@@ -388,7 +377,7 @@ sequenceDiagram
     else it landed on Tron
         X->>A: the same request again: count with the same fields, or remind
         A->>S: signBidirectional(the same id)
-        Note over S: the transaction id does not depend on the signature
+        Note over S: the transaction id<br/>does not depend on<br/>the signature
         S-->>X: answer
     else it landed on Ethereum
         X->>A: the same request again, with the fees of the one that landed
@@ -418,11 +407,11 @@ sequenceDiagram
     participant E as Outside network
     E-->>S: a transfer worked and returned something
     alt a listed token
-        Note over S: declared as one uint256,<br/>or as nothing for USDT on Ethereum
+        Note over S: declared as one<br/>uint256, or as<br/>nothing for USDT on<br/>Ethereum
         S-->>X: answer: executed. Any word can be read
         X->>T: mint, or finish
     else a token that is not listed, in sendOut
-        Note over S: the return does not fit "nothing"
+        Note over S: the return does not<br/>fit "nothing"
         S--xX: no answer, and none is needed
     end
 ```
@@ -450,7 +439,7 @@ sequenceDiagram
         P->>A: count(100)
         E->>E: 99.8 arrive at the main address
         T->>P: mint creates 100
-        Note over T,E: the bridge is short by 0.2, and nothing<br/>on Midnight can see it
+        Note over T,E: the bridge is short by 0.2, and<br/>nothing on Midnight can see it
     else it is listed and reports failure as "false"
         A->>E: a transfer that moves nothing and does not fail
         T->>P: mint creates tokens from nothing
@@ -482,7 +471,7 @@ sequenceDiagram
     participant A as Asker
     participant S as Signers
     participant E as Outside network
-    Note over E: the deposit address holds<br/>100 and no fee money
+    Note over E: the deposit address<br/>holds 100 and no fee<br/>money
     Z->>A: count(the smallest amount, a very high tip)
     A->>S: signBidirectional
     S-->>Z: signature, ready to use
@@ -513,32 +502,6 @@ sequenceDiagram
 - **What is left below `smallest`** cannot be counted. If a stranger counts all but a little, the owner can add to it or send it out, and the fee may be worth more than the rest.
 - **They cannot** send a deposit anywhere but to the main address, change a destination, or use a lane without its secret.
 - **A ticket from a stranger** is the other trick: see [a ticket](states.md#a-ticket).
-
-## A stranger floods the bridge
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Z as Stranger
-    participant A as Asker
-    participant S as Signers
-    participant X as Anyone
-    loop until the asker is full
-        Z->>A: count, with made-up fees
-    end
-    Note over A: above 7 MiB
-    X->>A: count
-    A->>S: signBidirectional
-    Note over S: reads the state, finds it<br/>too large, drops the request
-    Note over X: one hour after each request
-    X->>A: clear(four ids), again and again
-    Note over A: small enough again
-    X->>A: the same request again
-    A->>S: signBidirectional
-    S-->>X: signature
-```
-
-It takes about 15,800 requests within an hour on Ethereum and 14,200 on Tron. **Everybody waits,** for as long as the stranger goes on paying for about 4 transactions with 3 proofs every second. **Midnight itself may not have room for that.** Its ledger starts with a limit of 200,000 bytes of transactions in a block ([structure.rs:1283-1296](https://github.com/midnightntwrk/midnight-ledger/blob/80cdb4c8ef8fd392e805aacd6c8c8e1e61e907cd/ledger/src/structure.rs#L1283-L1296)), and a smaller transaction of Passport's, with three calls, had 10,285 bytes ([Passport, costs measured](https://github.com/midnightntwrk/passport/blob/49e4173acfd71750f61d322b181ccaa89b56edb2/experiments/cross-contract-calls/FINDINGS.md?plain=1#L325-L345)). That gives about 19 in a block, or 11,700 in an hour with a block every six seconds, which is fewer than a flood needs, and nobody else would get anything into those blocks. This is an estimate, and the live limits may differ ([M6](../../open-questions.md#for-midnight)). Waiting people ask again when there is room; a `sendOut` needs a new ticket. Nothing is lost: what was signed can still land, answers can still be used, and the permanent records are in the other contract. Whoever clears pays for one transaction for every four requests.
 
 ## The page closes, the device is lost
 
@@ -591,7 +554,7 @@ sequenceDiagram
 
 **Cost:** one outside fee and 1 Midnight transaction, then a new withdrawal. 
 
-**A blocked address is not always refused.** By [Tether's published source](https://github.com/tethercoin/USDT/blob/master/TetherToken.sol), USDT on Ethereum looks only at whether the **sender** is blocked. A payment to an address that Tether has blocked works, the answer is `executed`, and the money is out of reach there. An application asks the token `isBlackListed(destination)` before `withdraw`. We read that source and did not compare it line by line with [the deployed contract](https://etherscan.io/token/0xdac17f958d2ee523a2206206994597c13d831ec7#code); USDC and USDT on Tron we have not read ([A4](../../open-questions.md#for-anyone)). The same is true of any address that takes the money and has nobody behind it.
+**A blocked address is not always refused:** [shared.md](../shared.md#an-outside-address-that-an-issuer-has-blocked). Where it is not, the answer is `executed`. Where it is, the token comes back.
 
 ## An issuer freezes the bridge's money
 
@@ -611,7 +574,7 @@ sequenceDiagram
     S-->>P: answer: failed
     P->>T: finish
     T->>P: the token again
-    Note over P: it can be tried again, and works<br/>only after the issuer thaws<br/>the address
+    Note over P: it can be tried<br/>again, and works<br/>only after the<br/>issuer thaws the<br/>address
 ```
 
 **That token is stuck, for everybody.** Other tokens go on. A deposit that is not counted yet can still leave by `sendOut`, because its address is not the frozen one.
@@ -635,7 +598,7 @@ sequenceDiagram
     P->>T: mint, or finish
     M--xP: refused
     Note over A,T: no maintenance authority,<br/>so nobody can install new keys
-    Note over P: what is outside stays there.<br/>The token on Midnight still exists
+    Note over P: what is outside<br/>stays there. The<br/>token on Midnight<br/>still exists
 ```
 
 **Everything outside is stuck,** counted or not ([Midnight docs, contract updatability](https://docs.midnight.network/guides/making-decision-on-contract-updatability)). A signature obtained before the change can still be used outside.
@@ -659,7 +622,7 @@ sequenceDiagram
         F->>T: uses it
         E->>F: whatever the fault allows, up to everything
     end
-    Note over T: nobody can pause, repair<br/>or replace the contracts
+    Note over T: nobody can pause,<br/>repair or replace<br/>the contracts
 ```
 
 **There is no repair,** by design: a key that could repair could also take. What stands in the way is that the contracts are two and small, in one language, and would have to be audited, and that there are [rules to test them against](invariants.md). A bridge can be started small only by people sending little, because no limit is enforced.
@@ -673,7 +636,7 @@ sequenceDiagram
     participant T as Token contract
     participant E as Outside network
     P->>E: tokens to the main address, by mistake
-    Note over T: no request, so no answer,<br/>so nothing to mint
+    Note over T: no request, so no<br/>answer, so nothing<br/>to mint
     Note over E: nobody can ask for it
 ```
 

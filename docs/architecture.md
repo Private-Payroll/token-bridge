@@ -1,6 +1,6 @@
 # Architecture: what both designs share
 
-Two designs are proposed: [lockbox](designs/lockbox/README.md) and [mpc-custody](designs/mpc-custody/README.md). This page holds what is the same in both. Each design's own pages hold the rest. Words are explained in the [glossary](glossary.md).
+Two designs are proposed: [lockbox](designs/lockbox/README.md) and [mpc-custody](designs/mpc-custody/README.md). This page holds what is the same in both. Fields, circuits and bytes that are the same in both are in [shared.md](designs/shared.md), and each design's own pages hold the rest. Words are explained in the [glossary](glossary.md).
 
 **Nothing described here is deployed, and neither design is chosen.** What we say about other people's systems was read in their public code at the commits linked beside each claim, on 26 December 2026. Code shows what a commit does. It does not show which release somebody's nodes run, or how they are set up. Where that matters there is an [open question](open-questions.md).
 
@@ -146,7 +146,7 @@ sequenceDiagram
 
 ## 7. How a bridge is deployed and paired
 
-The asker comes first, because the outside addresses are worked out from its address. The token contract is made with that address, and then the asker is told its one token contract, once. In the lockbox design the lockbox comes last. No key is made, no list is filled in, and nobody keeps a right. The steps are in [each](designs/mpc-custody/contracts.md#how-the-pair-is-made) design.
+The asker comes first, because the outside addresses are worked out from its address. In the lockbox design the lockbox is next, made with that address. Then the token contract, made with the addresses of what is there already. Last, the asker is told its one token contract, once. No key is made, no address has to be guessed, and nobody keeps a right. The steps are in each design: [mpc-custody](designs/mpc-custody/contracts.md#how-the-pair-is-made), [lockbox](designs/lockbox/contracts.md#how-the-three-are-made).
 
 **Which networks.** A node set up for Ethereum serves one Ethereum network and refuses requests for another ([config.rs:192-227](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/chain-signatures/chain-ethereum/src/config.rs#L192-L227), [ops.rs:57-63](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/chain-signatures/node/src/stream/ops.rs#L57-L63)). One that is not set up for Ethereum does not check ([mod.rs:914-919](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/chain-signatures/node/src/cli/mod.rs#L914-L919)). For Tron it can be set to mainnet, Nile or a local network ([config.rs:10-31](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/chain-signatures/chain-tron/src/config.rs#L10-L31)). A node with no Tron connection still signs Tron requests, and cannot answer them until it has one ([mod.rs:922-928](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/chain-signatures/node/src/cli/mod.rs#L922-L928)). Which networks the live nodes serve is [N2](open-questions.md#for-sig-network). USDC is not made on Tron any more ([Circle](https://www.circle.com/blog/circle-is-discontinuing-support-for-usdc-on-the-tron-blockchain)), so there the token is USDT.
 
@@ -156,21 +156,36 @@ Midnight accepts any first state for a contract, whoever made it. A dishonest de
 
 Anybody can check, and everybody should once, or an application for them:
 
-1. **Work out each contract's address,** and compare it with the bridge's. Build the contract from the published source, run its constructor on the published values, with no maintenance authority, add the deployment's published nonce, and hash. If the address is the same, the circuits, the first state and the missing authority are all as published. If not, do not use it. Midnight's own tools add an authority unless told not to ([Midnight docs, contract updatability](https://docs.midnight.network/guides/making-decision-on-contract-updatability)), and this shows it.
-2. **The published values are right:** the root key is the one Sig Network publishes for this Midnight network; the chain id; the token list, with what each token returns and its smallest amount; in the lockbox design the lockbox's address.
-3. **The two belong together:** the asker names this token contract, **and** the token contract names this asker.
+1. **Work out the address of each contract on Midnight,** and compare it with the bridge's. Build the contract from the published source, run its constructor on the published values, with no maintenance authority, add the deployment's published nonce, and hash. If the address is the same, the circuits, the first state and the missing authority are all as published. If not, do not use it. Midnight's own tools add an authority unless told not to ([Midnight docs, contract updatability](https://docs.midnight.network/guides/making-decision-on-contract-updatability)), and this shows it.
+2. **The published values are right:** the root key is the one Sig Network publishes for this Midnight network; the chain id; in mpc-custody the token list, with what each token returns and its smallest amount; in the lockbox design the lockbox's address.
+3. **They belong together:** the asker names this token contract, **and** the token contract names this asker.
+4. **In the lockbox design, the lockbox too:** see [below](#checking-the-lockbox).
 
 We read this calculation in the ledger's code. We have no tool for it yet, and have not run it ([M8](open-questions.md#for-midnight)).
 
 Both directions of the third point matter. A wrong pair cannot have anything signed. But a second token contract that names a real bridge's asker accepts the real answers and creates look-alike tokens: another kind, with nothing behind them.
 
+### Checking the lockbox
+
+Ethereum and Tron have the same trap in another form. The code at an address can be read and compared, and that is **not enough:** a contract is made by running other code first, and that code can leave anything in its storage. A dishonest one would leave a deposit that nobody made, with himself as the depositor, under code that is right to the last byte. Later he refunds it out of other people's money.
+
+So compare the **transaction that created it**:
+
+1. **It created this very address,** and an ordinary account sent it. On Ethereum its `to` is empty ([ethereum.org](https://ethereum.org/en/developers/docs/transactions/)) and its receipt names the address ([receipt.yaml](https://github.com/ethereum/execution-apis/blob/main/src/schemas/receipt.yaml)). On Tron it is a `CreateSmartContract` transaction ([smart_contract.proto:48-72](https://github.com/tronprotocol/java-tron/blob/d0c6f76fc811345e82d0567b61f4528156345ab5/protocol/src/main/protos/core/contract/smart_contract.proto#L48-L72)).
+2. **Its data is the published creation code, followed by the published values,** byte for byte, and nothing else. Build the code from the published source with the published compiler and settings. On Tron the values stand at the end of `bytecode` ([TransactionBuilder.ts:858-859](https://github.com/tronprotocol/tronweb/blob/v6.0.0/src/lib/TransactionBuilder/TransactionBuilder.ts#L858-L859)).
+3. **The values are right:** the root key is the one the token contract was made with, `asker` is this asker, and the limits are what was announced. If the rescue was built in, also the committee, and that the two waits are 180 and 30 days, in seconds.
+4. **The token contract names it:** its `lockbox` is this address.
+
+If all of this holds, the code, the fixed values, the limits and the empty books are as published, and since the lockbox has no way to change its code, they stay so. A lockbox that was created by another contract can be honest and is harder to check. We propose not to use one.
+
+The [local run](../experiments/lockbox-contracts/README.md) creates the lockbox from the published source. No check of a real creating transaction has been made, and no tool for it is written.
+
 ## 8. What must stay true in both designs
 
-Each design proves its own rules on its own page. These four are shared:
+Each design proves its own rules on its own page. These are shared:
 
-- **The contract that asks can always become small enough to be read.** Requests can be cleared by anyone after an hour. Somebody has to do it.
 - **Each used deposit is remembered for ever** ([decision 8](adr/0008-remember-every-used-deposit.md)).
-- **No called circuit uses a witness.**
+- **The asker can always become small enough to be read, and no called circuit uses a witness:** [two rules that both keep](designs/shared.md#two-rules-that-both-keep).
 - **The Signer is an argument, never fixed,** so a new address of theirs ([N6](open-questions.md#for-sig-network)) cannot end a bridge.
 
 ## 9. Risks
@@ -179,7 +194,7 @@ In the order we would worry about them. The [threat model](threat-model.md) has 
 
 | Risk | Both designs | What would lower it |
 |---|---|---|
-| The messenger stops, or stops signing for **key version 2**, the only one it accepts for requests like these ([kdf.rs:79-89](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/signet-crypto/src/kdf.rs#L79-L89), [lib.rs:21-30](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/signet-primitives/src/lib.rs#L21-L30)) | counted money is lost | a promise with a notice period ([N1](open-questions.md#for-sig-network)); a second messenger ([A1](open-questions.md#for-anyone)) |
+| The messenger stops, or stops signing for **key version 2**, the only one it accepts for requests like these ([kdf.rs:79-89](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/signet-crypto/src/kdf.rs#L79-L89), [lib.rs:21-30](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/signet-primitives/src/lib.rs#L21-L30)) | counted money is lost; in mpc-custody what is not counted too | a promise with a notice period ([N1](open-questions.md#for-sig-network)); a second messenger ([A1](open-questions.md#for-anyone)) |
 | The messenger's key is stolen | all the money | knowing how many nodes sign, and who runs them ([N3](open-questions.md#for-sig-network)) |
 | Midnight stops accepting old circuits | what is across is stuck | an answer to [M1](open-questions.md#for-midnight) |
 | A fault in contracts nobody can change | up to all the money | audits; a small start |

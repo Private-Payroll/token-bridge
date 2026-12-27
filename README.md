@@ -14,15 +14,15 @@ Both designs use [Sig Network](https://github.com/sig-net/mpc) as the messenger 
 | Contracts | two on Midnight, one outside | two on Midnight |
 | If Sig Network disappears | deposits not yet counted come back; the rest is lost | everything is lost |
 | Paying in straight from an exchange | no | yes, by design |
-| How far it is specified | first page only, the rest is being written | in full |
+| Fees outside, Ethereum | about three times as high coming in, twice going out | the lower ones |
 
 ## What to read first
 
 | If you | Read |
 |---|---|
 | have ten minutes | [the comparison](docs/comparison.md) |
-| want to find the hole | [mpc-custody](docs/designs/mpc-custody/README.md), then its [invariants](docs/designs/mpc-custody/invariants.md): each says why it holds and what shows it |
-| would build it | its [contracts](docs/designs/mpc-custody/contracts.md) and [messages](docs/designs/mpc-custody/messages.md) |
+| want to find the hole | one design, then its invariants: each says why it holds and what shows it. [lockbox](docs/designs/lockbox/invariants.md), [mpc-custody](docs/designs/mpc-custody/invariants.md) |
+| would build it | [what both share](docs/designs/shared.md), then the contracts of one: [lockbox](docs/designs/lockbox/contracts.md), [mpc-custody](docs/designs/mpc-custody/contracts.md) |
 | work on Midnight or Sig Network | [the open questions](docs/open-questions.md): one list for each |
 | doubt a number | [the experiments](experiments/README.md) print it. A claim about somebody else's system has its source beside it |
 
@@ -33,9 +33,9 @@ Both designs use [Sig Network](https://github.com/sig-net/mpc) as the messenger 
 | | |
 |---|---|
 | Design | proposed, open to comment. [The decisions](docs/README.md#the-decisions) are written down |
-| Code | [experiments](experiments/README.md) only: contracts that compile and run together in a local machine, and a model |
+| Code | [experiments](experiments/README.md) only: for each design, contracts that run together in a local machine, and a model |
 | Never done | a real proof, a deployment, a run with Sig Network's nodes, an audit |
-| Next | comments; the rest of the lockbox specification; a choice between the designs, with its reasons |
+| Next | comments; one request sent through Sig Network's real Signer on a test network, which would show what we now ask on paper ([N2, N5, N9](docs/open-questions.md#for-sig-network)); then a choice between the designs, with its reasons |
 
 ## Comments and problems
 

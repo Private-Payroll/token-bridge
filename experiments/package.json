@@ -1,0 +1,32 @@
+{
+  "name": "token-bridge-experiments",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "mpc-custody": "node mpc-custody-contracts/src/run.mjs ethereum && node mpc-custody-contracts/src/run.mjs tron",
+    "mpc-custody:faults": "node mpc-custody-contracts/src/faults.mjs",
+    "mpc-custody:size": "node mpc-custody-contracts/src/size.mjs ethereum && node mpc-custody-contracts/src/size.mjs tron",
+    "lockbox": "node lockbox-contracts/src/run.mjs ethereum && node lockbox-contracts/src/run.mjs tron",
+    "lockbox:rescue": "node lockbox-contracts/src/rescue.mjs",
+    "lockbox:faults": "node lockbox-contracts/src/faults.mjs",
+    "lockbox:size": "node lockbox-contracts/src/size.mjs ethereum && node lockbox-contracts/src/size.mjs tron"
+  },
+  "dependencies": {
+    "@ethereumjs/block": "10.2.0",
+    "@ethereumjs/common": "10.2.0",
+    "@ethereumjs/evm": "10.2.0",
+    "@ethereumjs/tx": "10.2.0",
+    "@ethereumjs/util": "10.2.0",
+    "@ethereumjs/vm": "10.2.0",
+    "@midnight-ntwrk/compact-runtime": "0.22.0",
+    "@noble/curves": "2.5.2",
+    "@noble/hashes": "2.5.1",
+    "@openzeppelin/contracts": "5.6.1",
+    "ethers": "6.18.0",
+    "solc": "0.8.30"
+  }
+}

@@ -72,27 +72,7 @@ stateDiagram-v2
 
 ## A request
 
-An entry in the asker.
-
-```mermaid
-stateDiagram-v2
-    direction LR
-    [*] --> Waiting: any asking circuit
-    Waiting --> Waiting: asked again
-    Waiting --> [*]: clear, after an hour
-```
-
-What the signers make of it is their affair and leaves no trace in the asker:
-
-| What the signers do | When |
-|---|---|
-| nothing, ever | the asker's state is above 7 MiB in that block; the request is for another Ethereum network; its fields cannot be encoded |
-| sign, and post the signature | once the announcement is final |
-| answer `executed` or `failed` | the transaction is in a final block |
-| answer `unviable` | Ethereum: another request of the same address took the nonce. Tron: the expiry passed, and every final block in which it could have landed was read without finding it ([expiry.rs:370-461](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/chain-signatures/chain-tron/src/expiry.rs#L370-L461)) |
-| keep it, unanswered | the transaction landed and its return could not be read; or a transaction they do not know took the nonce |
-
-**Clearing does not cancel anything.** A signature that exists stays good, and an answer still counts.
+The same in both designs: [shared.md](../shared.md#what-becomes-of-a-request).
 
 ## A lane
 

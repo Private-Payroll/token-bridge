@@ -27,4 +27,4 @@ We use two contracts. The **asker** holds waiting requests and nothing permanent
 
 ## What shows it
 
-Both contracts were compiled and run together in a local machine: [experiments/mpc-custody-contracts](../../experiments/mpc-custody-contracts/). Never on a network.
+Both contracts were compiled and run together in a local machine, for [mpc-custody](../../experiments/mpc-custody-contracts/) and for the [lockbox](../../experiments/lockbox-contracts/). Never on a network.

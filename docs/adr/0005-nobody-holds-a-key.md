@@ -8,7 +8,7 @@ Bridges are often lost through the key that could upgrade or pause them. And who
 
 ## The decision
 
-No owner, no administrator, no pause, no upgrade, on any network. Contracts on Midnight are deployed with no maintenance authority. The steps that set a bridge up can be done by anyone, once, with the same result.
+No owner, no administrator, no pause, no upgrade, on any network. Contracts on Midnight are deployed with no maintenance authority, and the lockbox has no function that changes it. The steps that set a bridge up can be done by anyone, once, with the same result.
 
 ## What follows
 
@@ -25,8 +25,8 @@ No owner, no administrator, no pause, no upgrade, on any network. Contracts on M
 | A pause that can only stop | on the way out, stopping is holding |
 | An authority that is given up later | until then it is a key like any other |
 
-The lockbox design has an [option](../designs/lockbox/README.md#options-left-open) that is an exception to this, and says so.
+The lockbox design has an [option](../designs/lockbox/contracts.md#option-a-rescue-that-sleeps) that is an exception to this, and says so. On Tron, whoever creates a contract keeps [three settings](../designs/lockbox/contracts.md#where-ethereum-and-tron-differ) that touch no money.
 
 ## What shows it
 
-That a second `pair` is refused was run in the local machine.
+That a second `pair` is refused was run in the local machine, in both designs.

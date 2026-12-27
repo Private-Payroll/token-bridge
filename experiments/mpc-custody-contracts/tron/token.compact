@@ -1,10 +1,10 @@
 pragma language_version >= 0.29;
 import CompactStandardLibrary;
 import "@sig-net/midnight/src/Signet";
-include "../common/bytes";
-include "../common/derive";
-include "../common/order";
+include "../../shared/compact/bytes";
+include "../../shared/compact/derive";
 include "request";
+include "../common/order";
 
 export struct Listing { returnsValue: Boolean; smallest: Uint<64>; }
 // With the caller's Tron fields, so that anyone can ask for the same request again.
@@ -38,11 +38,11 @@ constructor(askerAddress: ContractAddress, root: Secp256k1Point, assets: Vector<
   }
 }
 
-circuit rebuilt(o: Order, f: Fees): RequestId { return idOf(requestOf(asker, o, f)); }
+circuit rebuilt(o: Order<3>, f: Fees): RequestId { return idOf<3>(requestOf(asker, o, f)); }
 circuit outsideChain(): Uint<64> { return 0; }
 include "../common/token";
 
-export circuit withdraw(asset: Bytes<20>, amount: Uint<64>, dest: Bytes<20>, back: UserAddress, secret: Bytes<32>, f: Fees): Order {
+export circuit withdraw(asset: Bytes<20>, amount: Uint<64>, dest: Bytes<20>, back: UserAddress, secret: Bytes<32>, f: Fees): Order<3> {
   const a = disclose(asset); const m = disclose(amount); const d = disclose(dest); const g = disclose(f);
   assert(listed.member(a), "token not listed");
   assert(m > 0, "nothing to pay");
@@ -57,7 +57,7 @@ export circuit withdraw(asset: Bytes<20>, amount: Uint<64>, dest: Bytes<20>, bac
   return o;
 }
 
-export circuit remind(first: RequestId, f: Fees): Order {
+export circuit remind(first: RequestId, f: Fees): Order<3> {
   const id = disclose(first);
   assert(withdrawals.member(id), "no such withdrawal");
   const o = paymentOf(withdrawals.lookup(id));

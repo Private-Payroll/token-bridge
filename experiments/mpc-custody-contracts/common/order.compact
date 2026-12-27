@@ -1,16 +1,4 @@
-// What the token contract hands to the asker, and the paths, kinds and calls both sides agree on.
-
-export struct Order {
-  chainId: Uint<64>; // Ethereum only. Tron has no such field, and it is 0 there.
-  path: Bytes<32>;
-  asset: Bytes<20>;
-  selector: Bytes<4>;
-  wordCount: Uint<16>;
-  words: Vector<3, Bytes<32>>;
-  returnsValue: Boolean;
-}
-
-circuit tagged(tag: Uint<8>, h: Bytes<32>): Bytes<32> { return Bytes[tag, ...slice<31>(h, 0)]; }
+// The paths, kinds and calls that both contracts agree on.
 
 export pure circuit depositPath(to: UserAddress, index: Uint<64>): Bytes<32> {
   return tagged(1, persistentHash<[Bytes<8>, Bytes<32>, Uint<64>]>(["deposit:", to.bytes, index]));
@@ -29,7 +17,3 @@ export pure circuit ticketDomain(path: Bytes<32>, dest: Bytes<20>, until: Uint<6
 export pure circuit transferSelector(): Bytes<4> { return Bytes[169, 5, 156, 187]; }
 export pure circuit transferFromSelector(): Bytes<4> { return Bytes[35, 184, 114, 221]; }
 export pure circuit approveSelector(): Bytes<4> { return Bytes[9, 94, 167, 179]; }
-
-circuit schemaOf(returnsValue: Boolean): Bytes<32> {
-  return returnsValue ? "[{\"name\":\"ok\",\"type\":\"uint256\"}]" : pad(32, "");
-}

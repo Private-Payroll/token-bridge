@@ -1,23 +1,23 @@
 // The part of the token contract that is the same on both networks. `rebuilt` and `outsideChain` come from the including file.
 
-circuit orderFor(path: Bytes<32>, asset: Bytes<20>, selector: Bytes<4>, wordCount: Uint<16>, words: Vector<3, Bytes<32>>): Order {
-  return Order { chainId: outsideChain(), path: path, asset: asset, selector: selector, wordCount: wordCount, words: words,
+circuit orderFor(path: Bytes<32>, asset: Bytes<20>, selector: Bytes<4>, wordCount: Uint<16>, words: Vector<3, Bytes<32>>): Order<3> {
+  return Order<3> { chainId: outsideChain(), path: path, target: asset, selector: selector, wordCount: wordCount, words: words,
     returnsValue: listed.member(asset) ? listed.lookup(asset).returnsValue : false };
 }
 
 // Moves a deposit to the main address.
-circuit collectionOf(to: UserAddress, index: Uint<64>, asset: Bytes<20>, amount: Uint<64>): Order {
+circuit collectionOf(to: UserAddress, index: Uint<64>, asset: Bytes<20>, amount: Uint<64>): Order<3> {
   return orderFor(depositPath(to, index), asset, transferSelector(), 2,
     [evmAddressAbiWord(mainAddress), numericAbiWord(amount), pad(32, "")]);
 }
 
 // Pays a withdrawal out of the main address, through its lane.
-circuit paymentOf(w: Withdrawal): Order {
+circuit paymentOf(w: Withdrawal): Order<3> {
   return orderFor(w.lane, w.asset, transferFromSelector(), 3,
     [evmAddressAbiWord(mainAddress), evmAddressAbiWord(w.dest), numericAbiWord(w.amount)]);
 }
 
-export circuit count(asset: Bytes<20>, amount: Uint<64>, to: UserAddress, index: Uint<64>): Order {
+export circuit count(asset: Bytes<20>, amount: Uint<64>, to: UserAddress, index: Uint<64>): Order<3> {
   const a = disclose(asset); const m = disclose(amount);
   assert(listed.member(a), "token not listed");
   assert(m > 0 && m >= listed.lookup(a).smallest, "amount too small");
@@ -54,7 +54,7 @@ export circuit dropTicket(domain: Bytes<32>): [] {
   tickets.remove(d);
 }
 
-export circuit sendOut(asset: Bytes<20>, amount: Uint<128>, dest: Bytes<20>, to: UserAddress, index: Uint<64>, until: Uint<64>): Order {
+export circuit sendOut(asset: Bytes<20>, amount: Uint<128>, dest: Bytes<20>, to: UserAddress, index: Uint<64>, until: Uint<64>): Order<3> {
   const d = disclose(dest); const end = disclose(until); const path = depositPath(disclose(to), disclose(index));
   assert(blockTimeLt(end), "the ticket has ended");
   assert(d != mainAddress, "address not allowed");
@@ -65,7 +65,7 @@ export circuit sendOut(asset: Bytes<20>, amount: Uint<128>, dest: Bytes<20>, to:
     [evmAddressAbiWord(d), numericAbiWord(disclose(amount)), pad(32, "")]);
 }
 
-export circuit openLane(asset: Bytes<20>, commitment: Bytes<32>): Order {
+export circuit openLane(asset: Bytes<20>, commitment: Bytes<32>): Order<3> {
   const a = disclose(asset);
   assert(listed.member(a), "token not listed");
   const lane = disclose(addressOf(rootKey, asker, lanePath(commitment)));

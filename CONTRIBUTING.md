@@ -4,7 +4,7 @@ The most useful contribution now is an argument.
 
 ## What helps most
 
-1. **An order of steps that loses money.** Who does what, in which order, and what is lost. If it breaks a [requirement](docs/requirements.md#what-must-hold) or an [invariant](docs/designs/mpc-custody/invariants.md), name it.
+1. **An order of steps that loses money.** Who does what, in which order, and what is lost. If it breaks a [requirement](docs/requirements.md#what-must-hold) or an invariant ([lockbox](docs/designs/lockbox/invariants.md), [mpc-custody](docs/designs/mpc-custody/invariants.md)), name it.
 2. **A wrong fact.** Say which sentence, and where the right answer is: a file and a commit, or a document.
 3. **An answer to an [open question](docs/open-questions.md).** Say whether we may quote you.
 4. **A simpler design** that meets the same requirements.

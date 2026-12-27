@@ -81,15 +81,7 @@ Take the [states](states.md) one by one: each has a step that anyone, or the own
 **It assumes** that a lost answer can be brought back ([N5](../../open-questions.md#for-sig-network)), that no issuer has frozen an address, and that strangers do not get in first for ever: see [a stranger interferes](flows.md#a-stranger-interferes).
 **Shown:** model: at the end of every game each person finishes from signed answers alone; `ask-again` and `next-number` break it.
 
-### I13. The asker can always become small enough to be read
-
-Every entry in it can be removed by anyone about an hour after it was last asked ([exactly when](contracts.md#clear)), and removing one never takes away a right, because no circuit reads a request back.
-**Shown:** run, for `clear` and for `mint` after it.
-
-### I14. A called circuit uses no witness
-
-Compact accepts such a circuit and the runtime refuses to run it ([compact-reference.mdx:820-827](https://github.com/LFDT-Minokawa/compact/blob/60d8bf03033698ffcad47d905f861fcfae639859/doc/compact-reference.mdx?plain=1#L820-L827)). So a circuit that splits bytes with a witness compiles and can never be called; [`bytes.compact`](../../../experiments/mpc-custody-contracts/common/bytes.compact) compares instead.
-**Shown:** run: all five called circuits are called by the asker, and neither contract declares a witness.
+Two more rules hold in both designs: [shared.md](../shared.md#two-rules-that-both-keep).
 
 ## What nothing here shows
 

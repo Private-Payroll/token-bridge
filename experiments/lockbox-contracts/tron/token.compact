@@ -1,0 +1,29 @@
+pragma language_version >= 0.29;
+import CompactStandardLibrary;
+import "@sig-net/midnight/src/Signet";
+include "../../shared/compact/bytes";
+include "../../shared/compact/derive";
+include "../../shared/compact/order";
+include "../../shared/compact/tron";
+include "../common/order";
+
+export struct Withdrawal { asset: Bytes<20>; amount: Uint<64>; dest: Bytes<20>; owner: UserAddress; }
+
+export sealed ledger asker: ContractAddress;
+export sealed ledger answerKey: Secp256k1Point;
+export sealed ledger lockbox: Bytes<20>;
+export ledger created: Set<Uint<64>>;
+export ledger withdrawals: Map<Bytes<32>, Withdrawal>;
+
+constructor(askerAddress: ContractAddress, root: Secp256k1Point, lockboxAddress: Bytes<20>) {
+  assert(root != default<Secp256k1Point>, "no root key");
+  assert(lockboxAddress != default<Bytes<20>>, "no lockbox");
+  const key = disclose(answerKeyOf(root, askerAddress));
+  assert(key != default<Secp256k1Point>, "no answer key");
+  asker = disclose(askerAddress);
+  answerKey = key;
+  lockbox = disclose(lockboxAddress);
+}
+
+circuit outsideChain(): Uint<64> { return 0; }
+include "../common/token";

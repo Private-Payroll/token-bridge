@@ -1,11 +1,14 @@
-// Plays every way in and out, every refusal, and one worked example, for one network. Usage: node src/run.mjs ethereum|tron [--write]
+// Plays every way in and out, every refusal, and one worked example, for one network. Usage: node src/run.mjs ethereum|tron [--write], or npm run mpc-custody
 // The worked example is compared with the file in vectors/. With --write the file is made again.
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as rt from '@midnight-ntwrk/compact-runtime';
-import * as k from './keys.mjs';
-import * as networks from './networks.mjs';
-import { ASKER, bytes, hex } from './keys.mjs';
-import { EXECUTED, FAILED, TOKEN, UNVIABLE, answer, check, checks, refused, world } from './world.mjs';
+import * as k from '../../shared/src/keys.mjs';
+import * as machine from '../../shared/src/machine.mjs';
+import * as networks from '../../shared/src/networks.mjs';
+import { world } from './world.mjs';
+
+const { ASKER, bytes, hex } = k;
+const { EXECUTED, FAILED, TOKEN, UNVIABLE, answer, check, checks, kindOf, refused } = machine;
 
 const net = networks[process.argv[2] ?? 'ethereum'];
 const tron = net.name === 'tron';
@@ -26,15 +29,12 @@ const count = (amount, fees, o = {}) =>
 const mint = (a, amount, fees) => w.token('mint', a.forCircuit, USDT.address, amount, person, 0n, fees);
 const withdraw = (amount, fees, o = {}) => w.asker('withdraw', w.signerRef, now(), o.asset ?? USDT.address, amount, o.dest ?? outside,
   person, o.secret ?? secret, fees);
-const again = (first, fees) => w.asker(net.again, w.signerRef, now(), first, fees);
+const again = (first, fees) => w.asker(tron ? 'remind' : 'sendAgain', w.signerRef, now(), first, fees);
 const finish = (a, first, fees) => (tron ? w.token('finish', a.forCircuit, first) : w.token('finish', a.forCircuit, first, fees));
-const kindOf = (domain) => rt.rawTokenType(domain, TOKEN);
 const tokenKind = kindOf(P.tokenDomain(USDT.address));
-const same = (list, one) => list.length === 1 && Object.entries(one).every(([key, v]) => list[0][key] === v);
 // One creation: this kind, this amount, for this person, and nothing else.
-const created = (domain, amount) => same(w.minted(), { domain: hex(domain), amount })
-  && same(w.given(), { kind: kindOf(domain), to: hex(person.bytes), amount });
-const taken = (kind, amount) => same(w.taken(), { kind, amount }) && w.minted().length === 0;
+const created = (domain, amount) => machine.created(w, domain, amount, person);
+const taken = (kind, amount) => machine.taken(w, kind, amount);
 const word = (h) => h.padStart(64, '0');
 const callOf = (id) => {
   const { txParams: t, path } = w.askerState().requests.lookup(id);
@@ -214,7 +214,7 @@ check('the used deposit is still remembered', w.tokenState().created.member(inId
 await refused('the same answer after clearing', 'already created', () => mint(paidIn, paid, inFees));
 
 // The worked example of the specification: every number below comes out of this run.
-const orderIn = { selector: stored.txParams.calldata.value.selector, wordCount: stored.txParams.calldata.value.noWords, words: stored.txParams.calldata.value.words, asset: USDT.address };
+const orderIn = { selector: stored.txParams.calldata.value.selector, wordCount: stored.txParams.calldata.value.noWords, words: stored.txParams.calldata.value.words, target: USDT.address };
 const example = (o, fees, path) => {
   const owner = k.addressOf(path);
   const u = net.unsigned(o, fees, owner);
@@ -225,7 +225,7 @@ const example = (o, fees, path) => {
 };
 console.log(`\n${net.name}: the worked example`);
 const amountWord = bytes(word(sum.toString(16)));
-const payment = { selector: P.transferFromSelector(), wordCount: 3n, words: [bytes(word(hex(made.mainAddress))), bytes(word(hex(outside))), amountWord], asset: USDT.address };
+const payment = { selector: P.transferFromSelector(), wordCount: 3n, words: [bytes(word(hex(made.mainAddress))), bytes(word(hex(outside))), amountWord], target: USDT.address };
 const vector = {
   about: `Worked example for ${net.name}. Made with a published test key: never use these addresses.`,
   askerAddress: ASKER, tokenContractAddress: TOKEN, rootPublicKey: k.PUBLISHED.root,

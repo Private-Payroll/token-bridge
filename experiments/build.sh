@@ -1,10 +1,12 @@
 #!/bin/sh
-# Compiles the contracts, makes the verifier keys that the local run compares, and prints every circuit's size.
-# With no argument it does all three. The keys take some minutes: "./build.sh keys" goes on where it stopped.
+# Compiles one design's contracts, makes the verifier keys that the local run compares, and prints every circuit's size.
+# Usage: ./build.sh mpc-custody-contracts|lockbox-contracts [compile|keys|sizes]. With no step it does all three.
+# The keys take some minutes: "./build.sh lockbox-contracts keys" goes on where it stopped.
 # Needs the Compact 0.37.0 tools (compactc and zkir-v3): set COMPACT_TOOLS to the folder they were unpacked in.
 set -eu
 cd "$(dirname "$0")"
 : "${COMPACT_TOOLS:?set COMPACT_TOOLS to the folder that holds compactc and zkir-v3}"
+design=${1:?name the folder: mpc-custody-contracts or lockbox-contracts}
 [ "$("$COMPACT_TOOLS/compactc" --version | cut -d' ' -f1)" = 0.37.0 ] || { echo "this needs compactc 0.37.0" >&2; exit 1; }
 
 # Sig Network's published Compact module: one file of their package is used, and its hash is checked.
@@ -20,33 +22,39 @@ node -e 'const h = require("crypto").createHash("sha256").update(require("fs").r
 export COMPACT_PATH="$PWD/build/lib"
 
 compile() {
-  for c in ethereum/asker ethereum/token tron/asker tron/token stand-in/signer stand-in/answers; do
+  for c in shared/stand-in/signer shared/stand-in/answers "$design/ethereum/asker" "$design/ethereum/token" "$design/tron/asker" "$design/tron/token"; do
     "$COMPACT_TOOLS/compactc" --skip-zk "$c.compact" "build/$c"
   done
 }
 
 # Only called contracts are compared by key. The prover keys are up to 220 MB each and nothing here proves, so they go nowhere.
 key() {
-  out="build/keys/$1/$3.verifier"
-  if [ "$out" -nt "$2/zkir/$3.zkir" ]; then return; fi
+  out="build/keys/$1/$2.verifier"
+  if [ "$out" -nt "build/$1/zkir/$2.zkir" ]; then return; fi
   mkdir -p "build/keys/$1"
-  "$COMPACT_TOOLS/zkir-v3" compile "$2/zkir/$3.zkir" /dev/null "$out.part" > /dev/null 2>&1
+  "$COMPACT_TOOLS/zkir-v3" compile "build/$1/zkir/$2.zkir" /dev/null "$out.part" > /dev/null 2>&1
   mv "$out.part" "$out"
 }
 
 keys() {
-  key stand-in build/stand-in/signer signBidirectional
-  for c in count sendOut openLane withdraw sendAgain; do key ethereum build/ethereum/token "$c"; done
-  for c in count sendOut openLane withdraw remind; do key tron build/tron/token "$c"; done
+  key shared/stand-in/signer signBidirectional
+  for n in ethereum tron; do
+    case "$design:$n" in
+      mpc-custody-contracts:ethereum) called="count sendOut openLane withdraw sendAgain" ;;
+      mpc-custody-contracts:tron) called="count sendOut openLane withdraw remind" ;;
+      *) called="ask withdraw sendAgain" ;;
+    esac
+    for c in $called; do key "$design/$n/token" "$c"; done
+  done
 }
 
 sizes() {
   for z in ethereum/asker ethereum/token tron/asker tron/token; do
-    for f in "build/$z"/zkir/*.zkir; do
+    for f in "build/$design/$z"/zkir/*.zkir; do
       size=$("$COMPACT_TOOLS/zkir-v3" mock-compile "$f" 2>&1 | sed -n 's/.*(k=\([0-9]*\), rows=\([0-9]*\)).*/\2 rows, k \1/p')
       echo "$z $(basename "$f" .zkir): $size"
     done
   done
 }
 
-if [ $# -eq 0 ]; then compile; keys; sizes; else "$1"; fi
+if [ $# -eq 1 ]; then compile; keys; sizes; else "$2"; fi

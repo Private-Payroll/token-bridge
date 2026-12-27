@@ -1,18 +1,8 @@
 # mpc-custody: messages, byte by byte
 
-Every path, key, address, id, hash and call the design uses, and [one worked example](#the-worked-example) for each network whose every number is printed by [the experiment](../../../experiments/mpc-custody-contracts/). The asking contract's own circuits are in [contracts.md](contracts.md).
+The paths, kinds and calls of this design, and [one worked example](#the-worked-example) for each network whose every number is printed by [the experiment](../../../experiments/mpc-custody-contracts/).
 
-## How bytes are written here
-
-- **Words.** Sig Network calls an answer an *attestation*; a kind of token is its *token type* or color.
-- `a || b` joins bytes. Text in quotes is its ASCII bytes, with no terminator.
-- `hex(b)` is lower case hexadecimal text with no `0x`: two characters for each byte, leading and trailing zeros kept.
-- `le64(n)` is a number as 8 bytes, little endian. `word(n)` is an Ethereum word: 32 bytes, big endian.
-- `pad32("x")` is the text, then zero bytes up to 32.
-- **Tokens and tickets are public** (unshielded): `mintUnshieldedToken` creates them and `receiveUnshielded` takes them in.
-- **SHA-256** is what Compact's `persistentHash` computes for these inputs, so any library can check it. **Poseidon** stands for Compact's `transientHash` turned into 32 bytes: use `calculateRequestId` of Sig Network's package `@sig-net/midnight` 0.27.0, or take the id the asker's circuit returns, and do not write it yourself. Its last byte is always zero, because the result is a field element.
-
-**A warning about Poseidon.** Compact says that `transientHash` may change between upgrades and should not be used for state that is kept ([the standard library](https://github.com/LFDT-Minokawa/compact/blob/60d8bf03033698ffcad47d905f861fcfae639859/doc/api/CompactStandardLibrary/exports.md?plain=1#L460-L464)). The request ids in `created` and `withdrawals` are such state. It cannot be avoided, because Sig Network chose the id and the answer names it. If the hash changed, wallets and signers would work out other ids than the deployed circuits, and the bridge would end as when [Midnight stops accepting old circuits](flows.md#midnight-stops-accepting-old-circuits) ([M1](../../open-questions.md#for-midnight)).
+How bytes are written, how keys and addresses are derived, and the form of a transaction, a request, a signature and an answer are the same in both designs: [shared.md](../shared.md#how-bytes-are-written-here).
 
 ## Paths
 
@@ -26,54 +16,14 @@ A path is 32 bytes that name one address of the bridge. The first byte says what
 
 `index` is 0 unless a person asks for a second deposit address. An application that uses another must show it, because the address cannot be found again without it.
 
-## Addresses and keys
-
-For the asking contract's address `asker` (32 bytes) and a `path`, with Sig Network's root public key `Root`, `G` the generator of secp256k1 and `n` its order ([kdf.rs:122-155](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/signet-crypto/src/kdf.rs#L122-L155), [kdf.rs:157-159](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/signet-crypto/src/kdf.rs#L157-L159), [convert.rs:57-60](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/chain-signatures/chain-midnight/src/convert.rs#L57-L60)):
-
-```text
-text    = "sig.network derivation:2:bidirectional:midnight:mainnet:" || hex(asker) || ":" || hex(path)     185 bytes
-e       = Keccak-256(text), big endian
-Key     = Root + e * G
-address = last20(Keccak-256(x(Key) || y(Key)))
-```
-
-The key that signs the answers belongs to the contract alone, with no path:
-
-```text
-text      = "sig.network derivation:2:attestation:midnight:mainnet:" || hex(asker)                         118 bytes
-AnswerKey = Root + Keccak-256(text) * G
-```
-
-- `midnight:mainnet` is in the text on **every** Midnight network ([chain.rs:93-101](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/signet-primitives/src/chain.rs#L93-L101)). Networks differ by their root key, which Sig Network publishes ([constants.ts:92-152](https://github.com/sig-net/midnight-integration/blob/9f7aae02a4d880b6d947bd551c96bf68fac9dbdb/packages/signet-midnight/src/constants.ts#L92-L152)).
-- `2` is the key version, the only one accepted for requests like these ([kdf.rs:79-89](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/signet-crypto/src/kdf.rs#L79-L89)).
-- The same 20 bytes are the address on Ethereum and on Tron. Tron writes `41` in front, and shows it to people in base58 with a checksum.
-- The circuits reduce `e` modulo `n`. The signers' code stops if `e` is not below `n`. The chance of that is about 1 in 2^128, so the difference does not matter.
-
-### Sig Network's keys and contracts
-
-As published ([constants.ts:92-152](https://github.com/sig-net/midnight-integration/blob/9f7aae02a4d880b6d947bd551c96bf68fac9dbdb/packages/signet-midnight/src/constants.ts#L92-L152)). Compare them with the source, not with this page, before trusting them with money.
-
-| Midnight network | |
-|---|---|
-| **mainnet** root key | `04c27e4cd21fd26e3a80b2b62335bbfb666dc6128543b8993879c1b5bc8e959533` `0d540f7769fa481e4b83374f7d1dea6261b36b19629e6b5dcfdd8cbfa073b3f6` |
-| Signer | `05d93f08c4faca911c32a047538bc4da08854773e405107eaf3daff3636f8f9b` |
-| Responder | `e3e3dc48ac9a8d220c729f67d9a375608dacf6152a35cff5d02eeb60be25eb1e` |
-| **preprod** root key | `047dd8ecafa5d9c921485b6ac33476870e98c3378e395f3c8fae92ce4943d84328` `47f591ab25ca454effb522ec2eaf04b7e1c83ba65ae731ea98dd52eb7d458dd4` |
-| Signer | `c423fca48329307ba00383e8c40cf1b3a83a7728a2b6721e863cfa16d25fb3ec` |
-| Responder | `627ef19bb1db09b4261e31a4f87a6b299581c3d635c409bad9ac4547370ef4d5` |
-
-A key here is `04 || x || y`.
-
 ## The kinds of token
 
-A token's kind on Midnight is `SHA-256(pad32("midnight:derive_token") || domain || contract)`, where `contract` is the token contract's address ([standard-library.compact:118-120](https://github.com/LFDT-Minokawa/compact/blob/60d8bf03033698ffcad47d905f861fcfae639859/compiler/standard-library.compact#L118-L120)).
+The formula is [shared](../shared.md#the-kinds-of-token). The domains are:
 
 | Kind | `domain` |
 |---|---|
 | the token for an outside token | `"bridge:2" \|\| 4 zero bytes \|\| asset`, 32 bytes in all |
 | a ticket | `SHA-256("ticket:" \|\| deposit path \|\| dest \|\| le64(until))` |
-
-The token has as many decimals as the outside token: 6 for USDC and USDT. One creation is at most 2^64 - 1 units.
 
 ### Every tag in one place
 
@@ -90,8 +40,6 @@ What keeps one hash or path from ever being taken for another:
 
 ## Calls on the outside network
 
-The calldata is a selector and words, as in the Ethereum ABI, on both networks.
-
 | Order | From | Selector | Words |
 |---|---|---|---|
 | `count` | deposit address | `a9059cbb` transfer | main address, amount |
@@ -99,96 +47,18 @@ The calldata is a selector and words, as in the Ethereum ABI, on both networks.
 | `openLane` | main address | `095ea7b3` approve | lane address, 32 bytes of `ff` |
 | `withdraw`, `sendAgain`, `remind` | lane | `23b872dd` transferFrom | main address, `dest`, amount |
 
-An address in a word has 12 zero bytes in front, on Tron too, without the `41`.
+### What is declared as the return
 
-### On Ethereum
-
-An EIP-1559 transaction: `02 || rlp([chainId, nonce, tip, cap, gas, asset, 0, calldata, []])`. The value is always 0 and the access list empty. Its Keccak-256 hash is signed. Anyone then sends `02 || rlp([..., yParity, r, s])`.
-
-### On Tron
-
-The `raw` part of a `TriggerSmartContract` transaction, in protobuf. Fields with the value zero are left out ([tx.rs:151-182](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/chain-signatures/tron-wire/src/tx.rs#L151-L182), [Tron.proto:431-445](https://github.com/tronprotocol/java-tron/blob/d0c6f76fc811345e82d0567b61f4528156345ab5/protocol/src/main/protos/core/Tron.proto#L431-L445), [types.rs:14-24](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/chain-signatures/tron-wire/src/types.rs#L14-L24)):
-
-| Field | Value |
-|---|---|
-| 1 `ref_block_bytes` | `refBytes`: bytes 6 and 7 of a recent final block's number |
-| 4 `ref_block_hash` | `refHash`: bytes 8 to 15 of that block's id |
-| 8 `expiration` | `ends * 1000` |
-| 11 `contract` | type 31, with `owner_address = 41 \|\| sender`, `contract_address = 41 \|\| asset`, `data = calldata` |
-| 14 `timestamp` | `made`, milliseconds |
-| 18 `fee_limit` | `limit`, in sun |
-
-SHA-256 of these bytes is both the transaction's id and what is signed ([tx.rs:32-34](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/chain-signatures/tron-wire/src/tx.rs#L32-L34)), so the id is known before anybody signs. The signature is `r || s || v`, with `v` 27 or 28.
-
-## A request
-
-What the asker stores and the signers read ([Signet.compact:92-147](https://github.com/sig-net/midnight-integration/blob/9f7aae02a4d880b6d947bd551c96bf68fac9dbdb/packages/signet-midnight/src/Signet.compact#L92-L147), [Signet.compact:165-168](https://github.com/sig-net/midnight-integration/blob/9f7aae02a4d880b6d947bd551c96bf68fac9dbdb/packages/signet-midnight/src/Signet.compact#L165-L168), [686-688](https://github.com/sig-net/midnight-integration/blob/9f7aae02a4d880b6d947bd551c96bf68fac9dbdb/packages/signet-midnight/src/Signet.compact#L686-L688)):
-
-| Field | Size | Value |
-|---|---|---|
-| `keyVersion` | 1 | 2 |
-| `sender` | 32 | the asker |
-| `path` | 32 | the order's |
-| `algo` | 1 | 0, ECDSA |
-| `txParamType` | 1 | 0 Ethereum, 1 Tron |
-| `txParams` | | the transaction's fields, with room for 3 words. The unused word is zero and enters nothing |
-| `executionDest` | 64 | `"eip155:1"` for **every** Ethereum network, or `"tron:728126428"` for every Tron network, then zeros. The real Ethereum network is `chainId` in `txParams`; the real Tron network is named only by the reference block |
-| `signatureDest` | 1 | 0 |
-| `params` | 64 | zeros |
-| `outputDeserializationSchema` | 32 | what the call returns: `[{"name":"ok","type":"uint256"}]`, exactly 32 characters, or zeros for "nothing" |
-| `respondSerializationSchema` | 0 | |
-
-**Which return is declared.** `uint256` accepts any 32 byte word, so a token that returns a word can never return an unreadable one ([lib.rs:106-138](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/chain-signatures/midnight-respond-codec/src/lib.rs#L106-L138), [lib.rs:75-83](https://github.com/sig-net/mpc/blob/bacdc5473790b499ef2ed9f7a217acfaa1e892a1/chain-signatures/midnight-respond-codec/src/lib.rs#L75-L83)):
+Each listed token has to be listed with [the right one](../shared.md#a-request):
 
 | Token | Returns | Declared | Source |
 |---|---|---|---|
-| USDC, Ethereum | true | `uint256` | the ERC-20 standard. We have not linked the token's own code ([A4](../../open-questions.md#for-anyone)) |
+| USDC, Ethereum | true | `uint256` | [Circle's published source](https://github.com/circlefin/stablecoin-evm/blob/master/contracts/v1/FiatTokenV1.sol), its first version. Not compared with the code in use ([A4](../../open-questions.md#for-anyone)) |
 | USDT, Ethereum | nothing | nothing | [Etherscan, verified source](https://etherscan.io/token/0xdac17f958d2ee523a2206206994597c13d831ec7#code) |
 | USDT, Tron | false, although it worked | `uint256` | [Sig Network's Tron example](https://github.com/sig-net/midnight-examples/blob/fe064a6d59a191c7265af1ca4aab357e2d0a4bc8/examples/tron-vault/docs/deposit.md?plain=1#L54-L61): for `transfer`. We have not read the token's code |
 | not listed, `sendOut` only | unknown | nothing | no answer is needed |
 
 **Where a wrong declaration would hurt.** Only `mint` needs an answer to a transfer that worked, and that is always a `transfer`. An approval needs no answer. A payment by `transferFrom` that worked and is never answered leaves a record that `finish` cannot remove, and costs nobody anything; one that failed is answered whatever is declared.
-
-**The request's id** is a Poseidon hash of the domain number 0 with `keyVersion`, `sender`, `path`, `algo`, `txParamType`, a digest of `txParams` and `executionDest` ([Signet.compact:220-235](https://github.com/sig-net/midnight-integration/blob/9f7aae02a4d880b6d947bd551c96bf68fac9dbdb/packages/signet-midnight/src/Signet.compact#L220-L235)). The digest covers every field of the outside transaction ([Signet.compact:586-669](https://github.com/sig-net/midnight-integration/blob/9f7aae02a4d880b6d947bd551c96bf68fac9dbdb/packages/signet-midnight/src/Signet.compact#L586-L669), [Signet.compact:705-736](https://github.com/sig-net/midnight-integration/blob/9f7aae02a4d880b6d947bd551c96bf68fac9dbdb/packages/signet-midnight/src/Signet.compact#L705-L736)). It does **not** cover what the request declares as its return, so asking again with another declaration would be the same request.
-
-**The notification** is one version byte, `01`, and 128 bytes: the asker's address, `01` for the depth, `00 00 00 00` for the place of `requests`, and zeros ([Signet.compact:284-306](https://github.com/sig-net/midnight-integration/blob/9f7aae02a4d880b6d947bd551c96bf68fac9dbdb/packages/signet-midnight/src/Signet.compact#L284-L306)).
-
-## A signature
-
-What the signers post first, for anyone to finish the outside transaction with. The Responder emits it as an event named `SignatureRespondedEvent` ([signet-responder.compact:27-41](https://github.com/sig-net/midnight-integration/blob/9f7aae02a4d880b6d947bd551c96bf68fac9dbdb/packages/signet-responder/src/signet-responder.compact#L27-L41)):
-
-| Field | Size | |
-|---|---|---|
-| `requestId` | 32 | |
-| `bigR.x`, `bigR.y` | 64 | the point R. `r` is `bigR.x` |
-| `s` | 32 | big endian |
-| `recoveryId` | 1 | 0 or 1 |
-
-**Anyone can post one, so check it:** recover the sender from the hash that was to be signed and compare it with the sending address. Pass over any that does not fit.
-
-- On Ethereum `yParity` is `recoveryId`. On Tron the last byte is `27 + recoveryId`.
-- If `s` is above half of `n`, use `n - s` and turn `recoveryId` over. Ethereum refuses the high form. We have not established whether the signers ever post one.
-- **Keep every signature until `mint` or `finish`.** It is needed if [an answer is lost](flows.md#an-answer-is-late-or-lost), and is otherwise only in the Responder's past events.
-
-**Posting one again** is a call to the same contract, open to anyone: `respond({ requestId, signature: { bigR: { x, y }, s, recoveryId } })`, in the order of bytes it was read in.
-
-## An answer
-
-What the signers post when the outcome is final. Anyone can post such an event ([signet-responder.compact:27-72](https://github.com/sig-net/midnight-integration/blob/9f7aae02a4d880b6d947bd551c96bf68fac9dbdb/packages/signet-responder/src/signet-responder.compact#L27-L72)), so only its signature counts.
-
-| Field | Size | |
-|---|---|---|
-| `requestId` | 32 | |
-| `blockHeight` | 8 | the outside block that settled it |
-| `outputKind` | 1 | 0 executed, 1 failed, 2 unviable |
-| `serializedOutputLength` | 8 | |
-| `outputHash` | 32 | |
-| `digest` | 32 | Poseidon of the domain number 1 and the five fields above ([Signet.compact:410-418](https://github.com/sig-net/midnight-integration/blob/9f7aae02a4d880b6d947bd551c96bf68fac9dbdb/packages/signet-midnight/src/Signet.compact#L410-L418)) |
-| `signature` | 97 | `bigR.x`, `bigR.y`, `s`, `recoveryId`, over `digest`, by the answer key |
-
-**Before it goes into a circuit, `bigR.x` and `s` must be reversed,** byte by byte: they are posted big endian and the circuit reads them little endian ([Signet.compact:420-465](https://github.com/sig-net/midnight-integration/blob/9f7aae02a4d880b6d947bd551c96bf68fac9dbdb/packages/signet-midnight/src/Signet.compact#L420-L465)). In the wrong order the check fails, and never passes by mistake.
-
-The contract checks this signature and `outputKind`. It passes `serializedOutputLength` and `outputHash` through as posted and never asks for the output itself, so it does not matter in what form a release of the signers writes the output.
 
 ## The worked example
 
