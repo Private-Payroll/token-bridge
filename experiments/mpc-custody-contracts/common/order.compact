@@ -1,17 +1,17 @@
-// The paths, kinds and calls that both contracts agree on.
+// The paths, token types and calls that both contracts agree on.
 
 export pure circuit depositPath(to: UserAddress, index: Uint<64>): Bytes<32> {
   return tagged(1, persistentHash<[Bytes<8>, Bytes<32>, Uint<64>]>(["deposit:", to.bytes, index]));
 }
-export pure circuit mainPath(): Bytes<32> { return Bytes[2, ...pad(31, "vault")]; }
-export pure circuit laneCommitment(secret: Bytes<32>): Bytes<32> {
-  return persistentHash<[Bytes<5>, Bytes<32>]>(["lane:", secret]);
+export pure circuit mainPath(): Bytes<32> { return Bytes[2, ...pad(31, "main")]; }
+export pure circuit payoutCommitment(secret: Bytes<32>): Bytes<32> {
+  return persistentHash<[Bytes<7>, Bytes<32>]>(["payout:", secret]);
 }
-export pure circuit lanePath(commitment: Bytes<32>): Bytes<32> { return tagged(3, commitment); }
+export pure circuit payoutPath(commitment: Bytes<32>): Bytes<32> { return tagged(3, commitment); }
 
-export pure circuit tokenDomain(asset: Bytes<20>): Bytes<32> { return Bytes[...pad(12, "bridge:2"), ...asset]; }
-export pure circuit ticketDomain(path: Bytes<32>, dest: Bytes<20>, until: Uint<64>): Bytes<32> {
-  return persistentHash<[Bytes<7>, Bytes<32>, Bytes<20>, Uint<64>]>(["ticket:", path, dest, until]);
+export pure circuit tokenDomain(token: Bytes<20>): Bytes<32> { return Bytes[...pad(12, "bridge:2"), ...token]; }
+export pure circuit ticketDomain(path: Bytes<32>, destination: Bytes<20>, deadline: Uint<64>): Bytes<32> {
+  return persistentHash<[Bytes<7>, Bytes<32>, Bytes<20>, Uint<64>]>(["ticket:", path, destination, deadline]);
 }
 
 export pure circuit transferSelector(): Bytes<4> { return Bytes[169, 5, 156, 187]; }

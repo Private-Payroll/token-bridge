@@ -6,73 +6,77 @@ include "../../shared/compact/derive";
 include "request";
 include "../common/order";
 
-export struct Listing { returnsValue: Boolean; smallest: Uint<64>; }
-// With the caller's Tron fields, so that anyone can ask for the same request again.
-export struct Withdrawal { asset: Bytes<20>; amount: Uint<64>; dest: Bytes<20>; back: UserAddress; lane: Bytes<32>; f: Fees; }
+export struct TokenConfig { returnsValue: Boolean; minAmount: Uint<64>; }
+// With the caller's Tron fields, so that anyone can submit the same request again.
+export struct Withdrawal { token: Bytes<20>; amount: Uint<64>; destination: Bytes<20>; refundTo: UserAddress; payout: Bytes<32>; fields: TxFields; }
 
-// What a ticket does. Its kind is only a hash of this.
-export struct Ticket { path: Bytes<32>; dest: Bytes<20>; until: Uint<64>; }
+// What a ticket does. Its token type is only a hash of this.
+export struct Ticket { path: Bytes<32>; destination: Bytes<20>; deadline: Uint<64>; }
 
-export sealed ledger asker: ContractAddress;
+export sealed ledger requester: ContractAddress;
 export sealed ledger rootKey: Secp256k1Point;
-export sealed ledger listed: Map<Bytes<20>, Listing>;
-export sealed ledger answerKey: Secp256k1Point;
+export sealed ledger supportedTokens: Map<Bytes<20>, TokenConfig>;
+export sealed ledger responseKey: Secp256k1Point;
 export sealed ledger mainAddress: Bytes<20>;
-export ledger created: Set<RequestId>;
+export ledger minted: Set<RequestId>;
 export ledger withdrawals: Map<RequestId, Withdrawal>;
-export ledger laneMark: Map<Bytes<32>, Uint<64>>;
+export ledger lastPayoutExpiration: Map<Bytes<32>, Uint<64>>;
 export ledger tickets: Map<Bytes<32>, Ticket>;
 
-constructor(askerAddress: ContractAddress, root: Secp256k1Point, assets: Vector<1, Bytes<20>>, listings: Vector<1, Listing>) {
-  assert(root != default<Secp256k1Point>, "no root key");
-  asker = disclose(askerAddress);
+constructor(requesterAddress: ContractAddress, root: Secp256k1Point, tokens: Vector<1, Bytes<20>>, configs: Vector<1, TokenConfig>) {
+  assert(root != default<Secp256k1Point>, "root key not set");
+  requester = disclose(requesterAddress);
   rootKey = disclose(root);
-  const key = disclose(answerKeyOf(root, askerAddress));
-  assert(key != default<Secp256k1Point>, "no answer key");
-  answerKey = key;
-  mainAddress = disclose(addressOf(root, askerAddress, mainPath()));
+  const key = disclose(responseKeyOf(root, requesterAddress));
+  assert(key != default<Secp256k1Point>, "response key not set");
+  responseKey = key;
+  mainAddress = disclose(addressOf(root, requesterAddress, mainPath()));
   for (const i of 0..1) {
-    const a = disclose(assets[i]);
-    assert(a != default<Bytes<20>> && !listed.member(a), "empty or repeated token");
-    listed.insert(a, disclose(listings[i]));
+    const token = disclose(tokens[i]);
+    assert(token != default<Bytes<20>> && !supportedTokens.member(token), "zero or duplicate token");
+    supportedTokens.insert(token, disclose(configs[i]));
   }
 }
 
-circuit rebuilt(o: Order<3>, f: Fees): RequestId { return idOf<3>(requestOf(asker, o, f)); }
-circuit outsideChain(): Uint<64> { return 0; }
+circuit rebuiltRequestId(order: Order<3>, fields: TxFields): RequestId { return requestIdOf<3>(requestOf(requester, order, fields)); }
+circuit externalChainId(): Uint<64> { return 0; }
 include "../common/token";
 
-export circuit withdraw(asset: Bytes<20>, amount: Uint<64>, dest: Bytes<20>, back: UserAddress, secret: Bytes<32>, f: Fees): Order<3> {
-  const a = disclose(asset); const m = disclose(amount); const d = disclose(dest); const g = disclose(f);
-  assert(listed.member(a), "token not listed");
-  assert(m > 0, "nothing to pay");
-  assert(d != default<Bytes<20>> && d != mainAddress, "address not allowed");
-  const lane = lanePath(disclose(laneCommitment(secret)));
-  assert(g.ends > (laneMark.member(lane) ? laneMark.lookup(lane) : 0), "expiry not after the lane's last");
-  laneMark.insert(lane, g.ends);
-  receiveUnshielded(tokenType(tokenDomain(a), kernel.self()), m);
-  const w = Withdrawal { asset: a, amount: m, dest: d, back: disclose(back), lane: lane, f: g };
-  const o = paymentOf(w);
-  withdrawals.insert(rebuilt(o, g), w);
-  return o;
+export circuit withdraw(token: Bytes<20>, amount: Uint<64>, destination: Bytes<20>, refundTo: UserAddress, secret: Bytes<32>, fields: TxFields): Order<3> {
+  const publicToken = disclose(token);
+  const publicAmount = disclose(amount);
+  const publicDestination = disclose(destination);
+  const publicFields = disclose(fields);
+  assert(supportedTokens.member(publicToken), "unsupported token");
+  assert(publicAmount > 0, "amount is zero");
+  assert(publicDestination != default<Bytes<20>> && publicDestination != mainAddress, "invalid destination");
+  const payout = payoutPath(disclose(payoutCommitment(secret)));
+  assert(publicFields.expiration > (lastPayoutExpiration.member(payout) ? lastPayoutExpiration.lookup(payout) : 0), "expiration not after the previous one");
+  lastPayoutExpiration.insert(payout, publicFields.expiration);
+  receiveUnshielded(tokenType(tokenDomain(publicToken), kernel.self()), publicAmount);
+  const withdrawal = Withdrawal { token: publicToken, amount: publicAmount, destination: publicDestination, refundTo: disclose(refundTo), payout: payout, fields: publicFields };
+  const order = paymentOrder(withdrawal);
+  withdrawals.insert(rebuiltRequestId(order, publicFields), withdrawal);
+  return order;
 }
 
-export circuit remind(first: RequestId, f: Fees): Order<3> {
-  const id = disclose(first);
-  assert(withdrawals.member(id), "no such withdrawal");
-  const o = paymentOf(withdrawals.lookup(id));
-  assert(rebuilt(o, disclose(f)) == id, "not the same request");
-  return o;
+export circuit resubmitWithdrawal(withdrawalId: RequestId, fields: TxFields): Order<3> {
+  const id = disclose(withdrawalId);
+  assert(withdrawals.member(id), "unknown withdrawal");
+  const order = paymentOrder(withdrawals.lookup(id));
+  assert(rebuiltRequestId(order, disclose(fields)) == id, "request mismatch");
+  return order;
 }
 
-export circuit finish(answer: RespondBidirectionalEventV1, first: RequestId): [] {
-  const a = disclose(answer); const id = disclose(first);
-  assert(withdrawals.member(id), "no such withdrawal");
-  const w = withdrawals.lookup(id);
-  assert(a.requestId == id, "answer to another request");
-  assert(verifyRespondBidirectionalAttestationV1(a, answerKey), "answer not signed by the signers");
+export circuit settleWithdrawal(attestation: RespondBidirectionalEventV1, withdrawalId: RequestId): [] {
+  const publicAttestation = disclose(attestation);
+  const id = disclose(withdrawalId);
+  assert(withdrawals.member(id), "unknown withdrawal");
+  const withdrawal = withdrawals.lookup(id);
+  assert(publicAttestation.requestId == id, "request id mismatch");
+  assert(verifyRespondBidirectionalAttestationV1(publicAttestation, responseKey), "invalid attestation signature");
   withdrawals.remove(id);
-  if (a.outputKind != OutputKind.executed) {
-    mintUnshieldedToken(tokenDomain(w.asset), w.amount, right<ContractAddress, UserAddress>(w.back));
+  if (publicAttestation.outputKind != OutputKind.executed) {
+    mintUnshieldedToken(tokenDomain(withdrawal.token), withdrawal.amount, right<ContractAddress, UserAddress>(withdrawal.refundTo));
   }
 }

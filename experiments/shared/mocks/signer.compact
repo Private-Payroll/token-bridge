@@ -1,0 +1,11 @@
+pragma language_version >= 0.29;
+import CompactStandardLibrary;
+import "@sig-net/midnight/src/Signet";
+
+// A mock with the Signer contract's interface, for local tests only. It keeps what it received.
+export ledger lastId: RequestId;
+export ledger lastNotification: SignBidirectionalEventNotification;
+export circuit signBidirectional(requestId: RequestId, notification: SignBidirectionalEventNotification): [] {
+  lastId = disclose(requestId);
+  lastNotification = disclose(notification);
+}

@@ -7,25 +7,25 @@ include "../../shared/compact/order";
 include "../../shared/compact/ethereum";
 include "../common/order";
 
-export struct Withdrawal { asset: Bytes<20>; amount: Uint<64>; dest: Bytes<20>; owner: UserAddress; }
+export struct Withdrawal { token: Bytes<20>; amount: Uint<64>; destination: Bytes<20>; owner: UserAddress; }
 
-export sealed ledger asker: ContractAddress;
-export sealed ledger answerKey: Secp256k1Point;
+export sealed ledger requester: ContractAddress;
+export sealed ledger responseKey: Secp256k1Point;
 export sealed ledger lockbox: Bytes<20>;
 export sealed ledger chainId: Uint<64>;
-export ledger created: Set<Uint<64>>;
+export ledger minted: Set<Uint<64>>;
 export ledger withdrawals: Map<Bytes<32>, Withdrawal>;
 
-constructor(askerAddress: ContractAddress, root: Secp256k1Point, chain: Uint<64>, lockboxAddress: Bytes<20>) {
-  assert(root != default<Secp256k1Point>, "no root key");
-  assert(lockboxAddress != default<Bytes<20>>, "no lockbox");
-  const key = disclose(answerKeyOf(root, askerAddress));
-  assert(key != default<Secp256k1Point>, "no answer key");
-  asker = disclose(askerAddress);
-  answerKey = key;
+constructor(requesterAddress: ContractAddress, root: Secp256k1Point, chain: Uint<64>, lockboxAddress: Bytes<20>) {
+  assert(root != default<Secp256k1Point>, "root key not set");
+  assert(lockboxAddress != default<Bytes<20>>, "lockbox not set");
+  const key = disclose(responseKeyOf(root, requesterAddress));
+  assert(key != default<Secp256k1Point>, "response key not set");
+  requester = disclose(requesterAddress);
+  responseKey = key;
   lockbox = disclose(lockboxAddress);
   chainId = disclose(chain);
 }
 
-circuit outsideChain(): Uint<64> { return chainId; }
+circuit externalChainId(): Uint<64> { return chainId; }
 include "../common/token";

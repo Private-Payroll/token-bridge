@@ -1,7 +1,7 @@
 #!/bin/sh
-# Compiles one design's contracts, makes the verifier keys that the local run compares, and prints every circuit's size.
+# Compiles one design's contracts, makes the verifier keys that the local tests compare, and prints every circuit's size.
 # Usage: ./build.sh mpc-custody-contracts|lockbox-contracts [compile|keys|sizes]. With no step it does all three.
-# The keys take some minutes: "./build.sh lockbox-contracts keys" goes on where it stopped.
+# The keys take some minutes: "./build.sh lockbox-contracts keys" resumes where it stopped.
 # Needs the Compact 0.37.0 tools (compactc and zkir-v3): set COMPACT_TOOLS to the folder they were unpacked in.
 set -eu
 cd "$(dirname "$0")"
@@ -22,12 +22,12 @@ node -e 'const h = require("crypto").createHash("sha256").update(require("fs").r
 export COMPACT_PATH="$PWD/build/lib"
 
 compile() {
-  for c in shared/stand-in/signer shared/stand-in/answers "$design/ethereum/asker" "$design/ethereum/token" "$design/tron/asker" "$design/tron/token"; do
+  for c in shared/mocks/signer shared/mocks/attestations "$design/ethereum/requester" "$design/ethereum/token" "$design/tron/requester" "$design/tron/token"; do
     "$COMPACT_TOOLS/compactc" --skip-zk "$c.compact" "build/$c"
   done
 }
 
-# Only called contracts are compared by key. The prover keys are up to 220 MB each and nothing here proves, so they go nowhere.
+# Only called contracts are compared by key. The prover keys are up to 220 MB each and no proof is made here, so they are discarded.
 key() {
   out="build/keys/$1/$2.verifier"
   if [ "$out" -nt "build/$1/zkir/$2.zkir" ]; then return; fi
@@ -37,19 +37,19 @@ key() {
 }
 
 keys() {
-  key shared/stand-in/signer signBidirectional
+  key shared/mocks/signer signBidirectional
   for n in ethereum tron; do
     case "$design:$n" in
-      mpc-custody-contracts:ethereum) called="count sendOut openLane withdraw sendAgain" ;;
-      mpc-custody-contracts:tron) called="count sendOut openLane withdraw remind" ;;
-      *) called="ask withdraw sendAgain" ;;
+      mpc-custody-contracts:ethereum) called="requestCredit reclaimDeposit openPayoutAddress withdraw resubmitWithdrawal" ;;
+      mpc-custody-contracts:tron) called="requestCredit reclaimDeposit openPayoutAddress withdraw resubmitWithdrawal" ;;
+      *) called="requestCredit withdraw resubmitWithdrawal" ;;
     esac
     for c in $called; do key "$design/$n/token" "$c"; done
   done
 }
 
 sizes() {
-  for z in ethereum/asker ethereum/token tron/asker tron/token; do
+  for z in ethereum/requester ethereum/token tron/requester tron/token; do
     for f in "build/$design/$z"/zkir/*.zkir; do
       size=$("$COMPACT_TOOLS/zkir-v3" mock-compile "$f" 2>&1 | sed -n 's/.*(k=\([0-9]*\), rows=\([0-9]*\)).*/\2 rows, k \1/p')
       echo "$z $(basename "$f" .zkir): $size"

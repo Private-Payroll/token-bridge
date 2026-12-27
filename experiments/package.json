@@ -7,13 +7,14 @@
     "node": ">=22"
   },
   "scripts": {
-    "mpc-custody": "node mpc-custody-contracts/src/run.mjs ethereum && node mpc-custody-contracts/src/run.mjs tron",
-    "mpc-custody:faults": "node mpc-custody-contracts/src/faults.mjs",
-    "mpc-custody:size": "node mpc-custody-contracts/src/size.mjs ethereum && node mpc-custody-contracts/src/size.mjs tron",
-    "lockbox": "node lockbox-contracts/src/run.mjs ethereum && node lockbox-contracts/src/run.mjs tron",
-    "lockbox:rescue": "node lockbox-contracts/src/rescue.mjs",
-    "lockbox:faults": "node lockbox-contracts/src/faults.mjs",
-    "lockbox:size": "node lockbox-contracts/src/size.mjs ethereum && node lockbox-contracts/src/size.mjs tron"
+    "test": "npm run test:lockbox && npm run test:lockbox:recovery && npm run test:mpc-custody",
+    "test:mpc-custody": "node mpc-custody-contracts/test/e2e.mjs ethereum && node mpc-custody-contracts/test/e2e.mjs tron",
+    "test:mpc-custody:mutation": "node mpc-custody-contracts/test/mutation.mjs",
+    "bench:mpc-custody": "node mpc-custody-contracts/test/benchmark.mjs ethereum && node mpc-custody-contracts/test/benchmark.mjs tron",
+    "test:lockbox": "node lockbox-contracts/test/e2e.mjs ethereum && node lockbox-contracts/test/e2e.mjs tron",
+    "test:lockbox:recovery": "node lockbox-contracts/test/recovery.mjs",
+    "test:lockbox:mutation": "node lockbox-contracts/test/mutation.mjs",
+    "bench:lockbox": "node lockbox-contracts/test/benchmark.mjs ethereum && node lockbox-contracts/test/benchmark.mjs tron"
   },
   "dependencies": {
     "@ethereumjs/block": "10.2.0",

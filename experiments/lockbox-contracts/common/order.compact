@@ -1,17 +1,17 @@
-// The paths, kinds and calls that the two contracts and the lockbox agree on.
+// The paths, token types and calls that the two contracts and the lockbox agree on.
 
 export pure circuit commitment(secret: Bytes<32>): Bytes<32> {
   return persistentHash<[Bytes<9>, Bytes<32>]>(["one-time:", secret]);
 }
-// A one-time address asks for a deposit to be taken, or for a withdrawal to be paid, and never for both.
-export pure circuit takePath(c: Bytes<32>): Bytes<32> { return tagged(1, c); }
-export pure circuit payPath(c: Bytes<32>): Bytes<32> { return tagged(2, c); }
+// A one-time address orders the credit of a deposit or the payment of a withdrawal, never both.
+export pure circuit creditPath(secretCommitment: Bytes<32>): Bytes<32> { return tagged(1, secretCommitment); }
+export pure circuit payPath(secretCommitment: Bytes<32>): Bytes<32> { return tagged(2, secretCommitment); }
 
-export pure circuit tokenDomain(asset: Bytes<20>): Bytes<32> { return Bytes[...pad(12, "bridge:1"), ...asset]; }
-export pure circuit ticketDomain(id: Bytes<32>): Bytes<32> {
-  return persistentHash<[Bytes<7>, Bytes<32>]>(["change:", id]);
+export pure circuit tokenDomain(token: Bytes<20>): Bytes<32> { return Bytes[...pad(12, "bridge:1"), ...token]; }
+export pure circuit ticketDomain(withdrawalId: Bytes<32>): Bytes<32> {
+  return persistentHash<[Bytes<7>, Bytes<32>]>(["change:", withdrawalId]);
 }
 
-// take(address,uint64,bytes32,uint64,uint64) and pay(address,uint64,address,bytes32,bytes32)
-export pure circuit takeSelector(): Bytes<4> { return Bytes[92, 193, 144, 47]; }
+// credit(address,uint64,bytes32,uint64,uint64) and pay(address,uint64,address,bytes32,bytes32)
+export pure circuit creditSelector(): Bytes<4> { return Bytes[150, 114, 209, 196]; }
 export pure circuit paySelector(): Bytes<4> { return Bytes[170, 155, 207, 129]; }

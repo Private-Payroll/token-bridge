@@ -1,88 +1,88 @@
-# mpc-custody: what must always hold
+# mpc-custody: invariants
 
-Each rule, why it holds, and what shows it. **Shown** means one of three things, and none of them is a proof:
+Each rule, why it holds, and the evidence for it. **Evidence** is one of three things, and none of them is a proof:
 
-- **run**: a check in [the local run of the contracts](../../../experiments/mpc-custody-contracts/), named by what it prints. Twenty faults were put into the contracts one at a time, and the run noticed each. Real circuits' logic, no proof, no network, a stand-in for the Signer.
+- **test**: a check in [the local tests of the contracts](../../../experiments/mpc-custody-contracts/), named by what it prints. Twenty mutants of the contracts were made, one change in each, and the tests detected every one. Real circuits' logic, no proof, no network, a mock Signer.
 - **model**: a rule in [the model](../../../experiments/mpc-custody-model/), named as `--break-each` names it. When that rule is taken out, the model fails.
-- **argued**: only the reasoning here. These are the places to attack first.
+- **argument**: only the reasoning here. These are the places to attack first.
 
-**All of it is about a bridge that passed [the checks](../../architecture.md#checking-a-bridge-before-using-it).** One deployed over a planted first state keeps none of these rules.
+**All of it is about a bridge that passed [the checks](../../architecture.md#verifying-a-bridge-before-use).** One deployed with a tampered initial state keeps none of these rules.
 
-For each token, write **M** for what is at the main address, **T** for tokens in people's hands, **U** for deposits that reached the main address and are not created yet, and **W** for recorded withdrawals not yet paid.
+For each token, write **M** for what is at the main address, **T** for bridged tokens in users' hands, **U** for deposits that reached the main address and are not minted yet, and **W** for recorded withdrawals not yet paid.
 
-## Money
+## Funds
 
-### I1. Every token has a dollar behind it: M >= T + U + W
+### I1. Every minted token is fully backed: M >= T + U + W
 
-T rises only in `mint`, by an amount that an answer says has moved to the main address, and in `finish`, by an amount whose payment is shown not to have happened. M falls only when a lane pays a recorded withdrawal, whose tokens were taken in first. M can be higher, because anybody may send tokens to the main address by mistake.
+T rises only in `mint`, by an amount that an attestation says has moved to the main address, and in `settleWithdrawal`, by an amount whose payment is shown not to have happened. M falls only when a payout address pays a recorded withdrawal, whose bridged tokens were taken in first. M can be higher, because anyone may send tokens to the main address by mistake.
 
-**It assumes** true answers, a listed token that moves the full amount or fails, and an issuer who neither takes nor destroys. USDT on Ethereum has a function that destroys what a blocked address holds.
-**Shown:** model, after every step, as an equality; `executed-only` and `answer-first` break it. Run: the kind, the amount and the receiver of every creation, and the kind and amount of everything taken in.
+**It assumes** true attestations, a supported token that moves the full amount or fails, and an issuer who neither seizes nor destroys funds. USDT on Ethereum has a function that destroys what a blocked address holds.
+**Evidence:** model, after every step, as an equality; `executed-only` and `attestation-first` break it. Test: the token type, the amount and the receiver of every mint, and the token type and amount of everything taken in.
 
-### I2. One counted transfer creates its token at most once
+### I2. A credited deposit is minted at most once
 
-An answer names one request; a request's id covers the asker, the path and every field of the outside transaction; `created` keeps each used id for ever. Two requests that differ in anything are two transactions, and each needs its own money to move.
-**Shown:** run, `already created`, also after `clear`; model, `created-once`.
+An attestation names one request; a request's id covers the requester, the path and every field of the external transaction; `minted` keeps each used id permanently. Two requests that differ in anything are two transactions, and each needs its own funds to move.
+**Evidence:** test, `already minted`, also after `prune`; model, `mint-once`.
 
-### I3. A deposit is counted or sent out, never both
+### I3. A deposit is credited or reclaimed, never both
 
-Both are transfers from the same address, and the outside network lets the balance leave once. `mint` accepts only a transfer to the main address, and `sendOut` refuses the main address as a destination, so an answer to one can never serve as the other.
-**Shown:** run, `address not allowed` and `answer to another request`; model, where both compete for one balance.
+Both are transfers from the same address, and the external chain lets the balance leave once. `mint` accepts only a transfer to the main address, and `reclaimDeposit` rejects the main address as a destination, so an attestation for one can never serve as the other.
+**Evidence:** test, `invalid destination` and `request id mismatch`; model, where both compete for one balance.
 
 ### I4. A withdrawal is paid at most once
 
-*Ethereum:* a withdrawal owns one nonce of its lane. `withdraw` gives each number once and `sendAgain` accepts only that one. Ethereum accepts a number once.
-*Tron:* there is one transaction for each withdrawal. `remind` refuses anything else, and Tron refuses the same transaction twice ([Manager.java:865-870](https://github.com/tronprotocol/java-tron/blob/d0c6f76fc811345e82d0567b61f4528156345ab5/framework/src/main/java/org/tron/core/db/Manager.java#L865-L870)).
-**Shown:** run, `not the lane's next number`, `not this withdrawal's number`, `not the same request`; model, `one-number` (without it, games end stuck).
+*Ethereum:* a withdrawal owns one nonce of its payout address. `withdraw` gives each nonce once and `resubmitWithdrawal` accepts only that one. Ethereum accepts a nonce once.
+*Tron:* there is one transaction for each withdrawal. `resubmitWithdrawal` rejects anything else, and Tron refuses the same transaction twice ([Manager.java:865-870](https://github.com/tronprotocol/java-tron/blob/d0c6f76fc811345e82d0567b61f4528156345ab5/framework/src/main/java/org/tron/core/db/Manager.java#L865-L870)).
+**Evidence:** test, `unexpected nonce`, `nonce mismatch`, `request mismatch`; model, `one-nonce` (without it, a deposit or withdrawal cannot progress).
 
-### I5. A withdrawal is paid or its token returned, never both
+### I5. A withdrawal is paid or minted back, never both
 
-`finish` returns the token only on `failed`, where the nonce is used up, or on Tron also on `unviable`, where the expiry has passed. After either, no signed payment for this withdrawal can land.
-**On Tron it assumes** that the signers' endpoints served every block: see [the README, item 7](README.md#what-it-does-not-protect-against).
-**Shown:** run, `another attempt may have landed`; model, `no-unviable`.
+`settleWithdrawal` mints the token back only on `failed`, where the nonce is used up, or on Tron also on `unviable`, where the expiration has passed. After either, no signed payment for this withdrawal can land.
+**On Tron it assumes** that Sig Network's endpoints served every block: see [the README, item 7](README.md#known-limitations).
+**Evidence:** test, `attempt may have been replaced`; model, `no-unviable`.
 
-### I6. An answer closes only the withdrawal it belongs to
+### I6. An attestation settles only its own withdrawal
 
-*Ethereum:* `finish` rebuilds the payment from the record and compares both the id and the nonce. *Tron:* it compares the id itself, and two withdrawals of one lane never share an expiry (`expiry not after the lane's last`).
-**Shown:** run, `not this withdrawal's number` and `answer to another request` for two equal withdrawals; model, `same-number`.
+*Ethereum:* `settleWithdrawal` rebuilds the payment from the record and compares both the id and the nonce. *Tron:* it compares the id itself, and two withdrawals of one payout address never share an expiration (`expiration not after the previous one`).
+**Evidence:** test, `nonce mismatch` and `request id mismatch` for two equal withdrawals; model, `match-nonce`.
 
-### I7. Money leaves the main address only as a recorded withdrawal
+### I7. Funds leave the main address only for a recorded withdrawal
 
-From the main path the contracts order only `approve`, for lanes. From a lane's path they order only `transferFrom` for a recorded withdrawal. The first byte of a path keeps the three kinds of address apart.
-**Shown:** argued, from the code: [`orderFor` is called in four places](../../../experiments/mpc-custody-contracts/common/token.compact), one for each kind of order, and nothing else builds one. The run compares each order, word by word, with what it should be.
+From the main path the contracts order only `approve`, for payout addresses. From a payout address's path they order only `transferFrom` for a recorded withdrawal. The first byte of a path keeps the three kinds of address apart.
+**Evidence:** argument, from the code: [`tokenOrder` is called in four places](../../../experiments/mpc-custody-contracts/common/token.compact), one for each kind of order, and nothing else builds one. The tests compare each order, word by word, with what it should be.
 
-## Who can do what
+## Access control
 
-### I8. Only the owner of a Midnight address can send its deposit anywhere but to the main address
+### I8. Only the owner of a Midnight address can reclaim its deposit
 
-`sendOut` takes in one unit of a token that was created for that address, for that destination and that end time, and only its holder can spend it. **What this does not say:** anyone can still move the deposit to the main address, also when that address is frozen: [flow](flows.md#an-issuer-freezes-the-bridges-money). The owner can give this away by passing the ticket on.
-**Shown:** run, for the unit and the kind taken in; argued, for Midnight's refusal of a transaction that does not balance.
+`reclaimDeposit` takes in one unit of a token that was minted for that address, for that destination and that deadline, and only its holder can spend it. **What this does not say:** anyone can still move the deposit to the main address, also when that address is frozen: [flow](flows.md#issuer-freezes-the-bridge). The owner can hand this right to someone else by passing the ticket on.
+**Evidence:** test, for the unit and the token type taken in; argument, for Midnight's rejection of a transaction that does not balance.
 
-### I9. Nobody can change where a withdrawal goes
+### I9. The destination of a withdrawal cannot be changed
 
-Its destination and return address are written once, and no circuit changes them. `sendAgain` and `remind` read them from the record.
-**Shown:** argued, from the one place in each network's code that writes a withdrawal; run, for the payment ordered again by `sendAgain` and for who gets a returned token.
+Its destination and refund address are written once, and no circuit changes them. `resubmitWithdrawal` reads them from the record.
+**Evidence:** argument, from the one place in each network's code that writes a withdrawal; test, for the payment ordered again by `resubmitWithdrawal` and for who receives a token that is minted back.
 
-### I10. Nobody has a power that others do not
+### I10. No account has special privileges
 
-No circuit compares its caller with a stored person. The constructor's values are sealed. `pair` works once and is safe in anybody's hands ([how the pair is made](contracts.md#how-the-pair-is-made)). Neither contract has a maintenance authority. 
-**Shown:** run, `already paired`; argued for the rest.
+No circuit compares its caller with a stored account. The constructor's values are sealed. `pair` works once and is safe in anyone's hands ([how the pair is made](contracts.md#deployment)). Neither contract has a maintenance authority.
+**Evidence:** test, `already paired`; argument for the rest.
 
-### I11. No secret is needed to finish anything
+### I11. Completing a deposit or a withdrawal needs no secret
 
-The only secret is a lane's, and only `withdraw` asks for it. What `mint` needs beyond the request, the person's address and index, is kept beside it. What `remind` needs on Tron is in the withdrawal's record.
-**Shown:** run: `count`, `mint`, `sendAgain`, `remind`, `finish` and `clear` are all called without it, also for a withdrawal that was made without the asker.
+The only secret is a payout address's, and only `withdraw` asks for it. What `mint` needs beyond the request, the user's address and index, is kept beside it. What `resubmitWithdrawal` needs on Tron is in the withdrawal's record.
+**Evidence:** test: `requestCredit`, `mint`, `resubmitWithdrawal`, `settleWithdrawal` and `prune` are all called without it, also for a withdrawal that was made without the requester.
 
-## Never stuck
+## Liveness
 
-### I12. While the signers are healthy, every state of a deposit and a withdrawal has a way on
+### I12. While Sig Network is available, every deposit and withdrawal can progress
 
-Take the [states](states.md) one by one: each has a step that anyone, or the owner, can take, and none depends on an answer that cannot be given, because the return of a listed token can always be read.
-**It assumes** that a lost answer can be brought back ([N5](../../open-questions.md#for-sig-network)), that no issuer has frozen an address, and that strangers do not get in first for ever: see [a stranger interferes](flows.md#a-stranger-interferes).
-**Shown:** model: at the end of every game each person finishes from signed answers alone; `ask-again` and `next-number` break it.
+Take the [states](states.md) one by one: each has a step that anyone, or the owner, can take, and none depends on an attestation that cannot be given, because the return of a supported token can always be read.
+**It assumes** that a lost attestation can be recovered ([N5](../../open-questions.md#for-sig-network)), that no issuer has frozen an address, and that third parties do not get in first every time: see [third-party griefing](flows.md#third-party-griefing).
+**Evidence:** model: at the end of every run each user finishes from signed attestations alone; `request-again` and `next-nonce` break it.
 
-Two more rules hold in both designs: [shared.md](../shared.md#two-rules-that-both-keep).
+Two more rules hold in both designs: [shared.md](../shared.md#common-invariants).
 
-## What nothing here shows
+## Not verified
 
-That the proofs can be made in a reasonable time; that wallets build such transactions; that the signers behave as their code reads; that Ethereum and Tron accept what is signed; that nobody can burn fee money (somebody can). The model does not know fee money, lanes being opened, tickets, storage, or a request the signers ignore.
+That the proofs can be made in a reasonable time; that wallets build such transactions; that Sig Network behaves as its code reads; that Ethereum and Tron accept what is signed; that no one can burn gas funds (someone can). The model does not know gas funds, payout addresses being opened, tickets, storage, or a request Sig Network ignores.

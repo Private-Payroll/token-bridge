@@ -1,6 +1,6 @@
-// The addresses and the answer key that the signers derive for one asking contract.
+// The addresses and the response key that Sig Network derives for one requesting contract.
 
-struct AnswerKeyText { head: Bytes<54>; sender: Vector<32, Vector<2, Uint<8>>>; }
+struct ResponseKeyText { head: Bytes<54>; sender: Vector<32, Vector<2, Uint<8>>>; }
 struct AddressText {
   head: Bytes<56>;
   sender: Vector<32, Vector<2, Uint<8>>>;
@@ -8,8 +8,8 @@ struct AddressText {
   path: Vector<32, Vector<2, Uint<8>>>;
 }
 
-circuit answerKeyOf(root: Secp256k1Point, sender: ContractAddress): Secp256k1Point {
-  const e = reversed(keccak256<AnswerKeyText>(AnswerKeyText {
+circuit responseKeyOf(root: Secp256k1Point, sender: ContractAddress): Secp256k1Point {
+  const e = reversed(keccak256<ResponseKeyText>(ResponseKeyText {
     head: "sig.network derivation:2:attestation:midnight:mainnet:",
     sender: hexOf32(sender.bytes) })) as Secp256k1Scalar;
   return ecAdd(root, ecMulGenerator(e));

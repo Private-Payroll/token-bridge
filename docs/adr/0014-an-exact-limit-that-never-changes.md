@@ -2,29 +2,29 @@
 
 Status: **proposed**, 27 December 2026. For the lockbox design only.
 
-## The situation
+## Context
 
-Nobody can pause or repair these contracts ([0005](0005-nobody-holds-a-key.md)). What a fault or a stolen key can cost has to be bounded some other way, and a bridge should be able to start small.
+No one can pause or repair these contracts ([0005](0005-no-admin-keys.md)). What a fault or a stolen key can cost has to be bounded in some other way, and a bridge should be able to start small.
 
-## The decision
+## Decision
 
-The lockbox refuses to count above a limit for each token, given when it is created. It is on money that is counted and still there, so room comes back as people leave. A deposit above it waits, and goes back when its depositor wants.
+The lockbox does not credit a deposit above a limit for each token, set when the lockbox is created. The limit applies to funds that are credited and still in the lockbox, so room returns as users withdraw. A deposit above the limit stays pending, and its depositor can refund it at any time.
 
-## What follows
+## Consequences
 
-- The limit is exact, because every deposit passes the one contract that keeps the sum.
-- It bounds one moment. A thief goes on taking what arrives.
-- A higher limit later is another bridge with another token.
-- Somebody with enough money can fill it, and close the bridge to new deposits until he leaves. An order already on its way then fails, and its fee is lost.
+- The limit is exact, because every deposit passes through the one contract that keeps the total.
+- It caps the balance at any one time, not the total an attacker takes over time.
+- A higher limit later means another bridge with another token.
+- Someone with enough funds can fill the limit, and stop new deposits from being credited until they withdraw. An order already on its way then fails, and its fee is lost.
 
-## What was refused
+## Alternatives considered
 
 | Instead | Why not |
 |---|---|
-| A sum kept by the token contract on Midnight | everybody who comes in or goes out at the same moment would collide, or it would be only [a soft limit](../designs/mpc-custody/README.md#options-left-open) |
-| A limit that rises on dates fixed at the start | it rises also when a fault is known, and nobody can stop it |
-| A limit that somebody can change | that is a key |
+| A total kept by the token contract on Midnight | everybody who deposits or withdraws at the same moment would collide, or it would be only [a soft limit](../designs/mpc-custody/README.md#deferred-options) |
+| A limit that rises on dates fixed at the start | it rises even when a fault is known, and no one can stop it |
+| A limit that someone can change | that is a key |
 
-## What shows it
+## Evidence
 
-`limit reached` was run in the [local machine](../../experiments/lockbox-contracts/), for a token's own limit and the common one. `limit` in the [model](../../experiments/lockbox-model/).
+`limit exceeded` was run in [local tests](../../experiments/lockbox-contracts/), for a token's own limit and the default limit. See `limit` in the [model](../../experiments/lockbox-model/).

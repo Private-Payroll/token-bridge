@@ -1,75 +1,81 @@
-// The part of the token contract that is the same on both networks. `rebuilt` and `outsideChain` come from the including file.
+// The part of the token contract that is the same on both chains. `rebuiltRequestId` and `externalChainId` come from the including file.
 
-circuit orderFor(path: Bytes<32>, asset: Bytes<20>, selector: Bytes<4>, wordCount: Uint<16>, words: Vector<3, Bytes<32>>): Order<3> {
-  return Order<3> { chainId: outsideChain(), path: path, target: asset, selector: selector, wordCount: wordCount, words: words,
-    returnsValue: listed.member(asset) ? listed.lookup(asset).returnsValue : false };
+circuit tokenOrder(path: Bytes<32>, token: Bytes<20>, selector: Bytes<4>, wordCount: Uint<16>, words: Vector<3, Bytes<32>>): Order<3> {
+  return Order<3> { chainId: externalChainId(), path: path, target: token, selector: selector, wordCount: wordCount, words: words,
+    returnsValue: supportedTokens.member(token) ? supportedTokens.lookup(token).returnsValue : false };
 }
 
 // Moves a deposit to the main address.
-circuit collectionOf(to: UserAddress, index: Uint<64>, asset: Bytes<20>, amount: Uint<64>): Order<3> {
-  return orderFor(depositPath(to, index), asset, transferSelector(), 2,
+circuit creditOrder(to: UserAddress, index: Uint<64>, token: Bytes<20>, amount: Uint<64>): Order<3> {
+  return tokenOrder(depositPath(to, index), token, transferSelector(), 2,
     [evmAddressAbiWord(mainAddress), numericAbiWord(amount), pad(32, "")]);
 }
 
-// Pays a withdrawal out of the main address, through its lane.
-circuit paymentOf(w: Withdrawal): Order<3> {
-  return orderFor(w.lane, w.asset, transferFromSelector(), 3,
-    [evmAddressAbiWord(mainAddress), evmAddressAbiWord(w.dest), numericAbiWord(w.amount)]);
+// Pays a withdrawal out of the main address, through its payout address.
+circuit paymentOrder(withdrawal: Withdrawal): Order<3> {
+  return tokenOrder(withdrawal.payout, withdrawal.token, transferFromSelector(), 3,
+    [evmAddressAbiWord(mainAddress), evmAddressAbiWord(withdrawal.destination), numericAbiWord(withdrawal.amount)]);
 }
 
-export circuit count(asset: Bytes<20>, amount: Uint<64>, to: UserAddress, index: Uint<64>): Order<3> {
-  const a = disclose(asset); const m = disclose(amount);
-  assert(listed.member(a), "token not listed");
-  assert(m > 0 && m >= listed.lookup(a).smallest, "amount too small");
-  return collectionOf(disclose(to), disclose(index), a, m);
+export circuit requestCredit(token: Bytes<20>, amount: Uint<64>, to: UserAddress, index: Uint<64>): Order<3> {
+  const publicToken = disclose(token);
+  const publicAmount = disclose(amount);
+  assert(supportedTokens.member(publicToken), "unsupported token");
+  assert(publicAmount > 0 && publicAmount >= supportedTokens.lookup(publicToken).minAmount, "amount below minimum");
+  return creditOrder(disclose(to), disclose(index), publicToken, publicAmount);
 }
 
-export circuit mint(answer: RespondBidirectionalEventV1, asset: Bytes<20>, amount: Uint<64>, to: UserAddress, index: Uint<64>, f: Fees): [] {
-  const a = disclose(answer); const t = disclose(asset); const m = disclose(amount); const u = disclose(to);
-  assert(listed.member(t), "token not listed");
-  assert(a.requestId == rebuilt(collectionOf(u, disclose(index), t, m), disclose(f)), "answer to another request");
-  assert(verifyRespondBidirectionalAttestationV1(a, answerKey), "answer not signed by the signers");
-  assert(a.outputKind == OutputKind.executed, "the transfer did not happen");
-  assert(!created.member(a.requestId), "already created");
-  created.insert(a.requestId);
-  mintUnshieldedToken(tokenDomain(t), m, right<ContractAddress, UserAddress>(u));
+export circuit mint(attestation: RespondBidirectionalEventV1, token: Bytes<20>, amount: Uint<64>, to: UserAddress, index: Uint<64>, fields: TxFields): [] {
+  const publicAttestation = disclose(attestation);
+  const publicToken = disclose(token);
+  const publicAmount = disclose(amount);
+  const recipient = disclose(to);
+  assert(supportedTokens.member(publicToken), "unsupported token");
+  assert(publicAttestation.requestId == rebuiltRequestId(creditOrder(recipient, disclose(index), publicToken, publicAmount), disclose(fields)), "request id mismatch");
+  assert(verifyRespondBidirectionalAttestationV1(publicAttestation, responseKey), "invalid attestation signature");
+  assert(publicAttestation.outputKind == OutputKind.executed, "transfer not executed");
+  assert(!minted.member(publicAttestation.requestId), "already minted");
+  minted.insert(publicAttestation.requestId);
+  mintUnshieldedToken(tokenDomain(publicToken), publicAmount, right<ContractAddress, UserAddress>(recipient));
 }
 
-export circuit ticket(to: UserAddress, index: Uint<64>, dest: Bytes<20>, until: Uint<64>): [] {
-  const u = disclose(to);
-  const t = Ticket { path: depositPath(u, disclose(index)), dest: disclose(dest), until: disclose(until) };
-  const domain = ticketDomain(t.path, t.dest, t.until);
-  assert(blockTimeLt(t.until), "the ticket has ended");
-  assert(blockTimeGte((t.until - 86400) as Uint<64>), "ends more than a day ahead");
-  assert(!tickets.member(domain), "this ticket was already made");
-  tickets.insert(domain, t);
-  mintUnshieldedToken(domain, 1, right<ContractAddress, UserAddress>(u));
+export circuit issueTicket(to: UserAddress, index: Uint<64>, destination: Bytes<20>, deadline: Uint<64>): [] {
+  const owner = disclose(to);
+  const ticket = Ticket { path: depositPath(owner, disclose(index)), destination: disclose(destination), deadline: disclose(deadline) };
+  const domain = ticketDomain(ticket.path, ticket.destination, ticket.deadline);
+  assert(blockTimeLt(ticket.deadline), "ticket expired");
+  assert(blockTimeGte((ticket.deadline - 86400) as Uint<64>), "deadline more than a day ahead");
+  assert(!tickets.member(domain), "ticket already issued");
+  tickets.insert(domain, ticket);
+  mintUnshieldedToken(domain, 1, right<ContractAddress, UserAddress>(owner));
 }
 
-// Forgets a ticket that has ended. Anyone may, so the state does not keep what nobody can use.
-export circuit dropTicket(domain: Bytes<32>): [] {
-  const d = disclose(domain);
-  assert(tickets.member(d), "no such ticket");
-  assert(blockTimeGte(tickets.lookup(d).until), "the ticket has not ended");
-  tickets.remove(d);
+// Removes an expired ticket. Anyone may call it, so that expired tickets do not stay in the state.
+export circuit pruneTicket(domain: Bytes<32>): [] {
+  const publicDomain = disclose(domain);
+  assert(tickets.member(publicDomain), "unknown ticket");
+  assert(blockTimeGte(tickets.lookup(publicDomain).deadline), "ticket not expired");
+  tickets.remove(publicDomain);
 }
 
-export circuit sendOut(asset: Bytes<20>, amount: Uint<128>, dest: Bytes<20>, to: UserAddress, index: Uint<64>, until: Uint<64>): Order<3> {
-  const d = disclose(dest); const end = disclose(until); const path = depositPath(disclose(to), disclose(index));
-  assert(blockTimeLt(end), "the ticket has ended");
-  assert(d != mainAddress, "address not allowed");
-  const domain = ticketDomain(path, d, end);
+export circuit reclaimDeposit(token: Bytes<20>, amount: Uint<128>, destination: Bytes<20>, to: UserAddress, index: Uint<64>, deadline: Uint<64>): Order<3> {
+  const publicDestination = disclose(destination);
+  const publicDeadline = disclose(deadline);
+  const path = depositPath(disclose(to), disclose(index));
+  assert(blockTimeLt(publicDeadline), "ticket expired");
+  assert(publicDestination != mainAddress, "invalid destination");
+  const domain = ticketDomain(path, publicDestination, publicDeadline);
   receiveUnshielded(tokenType(domain, kernel.self()), 1);
   tickets.remove(domain);
-  return orderFor(path, disclose(asset), transferSelector(), 2,
-    [evmAddressAbiWord(d), numericAbiWord(disclose(amount)), pad(32, "")]);
+  return tokenOrder(path, disclose(token), transferSelector(), 2,
+    [evmAddressAbiWord(publicDestination), numericAbiWord(disclose(amount)), pad(32, "")]);
 }
 
-export circuit openLane(asset: Bytes<20>, commitment: Bytes<32>): Order<3> {
-  const a = disclose(asset);
-  assert(listed.member(a), "token not listed");
-  const lane = disclose(addressOf(rootKey, asker, lanePath(commitment)));
-  return orderFor(mainPath(), a, approveSelector(), 2,
-    [evmAddressAbiWord(lane), Bytes[255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+export circuit openPayoutAddress(token: Bytes<20>, commitment: Bytes<32>): Order<3> {
+  const publicToken = disclose(token);
+  assert(supportedTokens.member(publicToken), "unsupported token");
+  const payout = disclose(addressOf(rootKey, requester, payoutPath(commitment)));
+  return tokenOrder(mainPath(), publicToken, approveSelector(), 2,
+    [evmAddressAbiWord(payout), Bytes[255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
       255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255], pad(32, "")]);
 }

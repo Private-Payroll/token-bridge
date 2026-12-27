@@ -1,111 +1,111 @@
 # mpc-custody: states
 
-What each thing can become, and who can make it so. The steps themselves are in [flows.md](flows.md), the checks in [contracts.md](contracts.md).
+What each thing can become, and who can move it on. The steps themselves are in [flows.md](flows.md), the checks in [contracts.md](contracts.md).
 
-**Final** means in a block that its network will not undo. The signers act on nothing earlier.
+**Final** means in a block that its network will not undo. Sig Network acts on nothing earlier.
 
-## A deposit
+## Deposit
 
 One amount of one token at one deposit address.
 
 ```mermaid
 stateDiagram-v2
     direction TB
-    [*] --> AtAddress: sent to the deposit address
-    AtAddress --> Signed: count
-    Signed --> AtAddress: it failed
-    AtAddress --> Leaving: sendOut
-    Leaving --> AtAddress: it failed
-    Leaving --> SentOut: it landed
-    Signed --> AtMain: it landed
-    AtMain --> Answered: executed
-    Answered --> AtMain: lost
-    Answered --> Created: mint
-    SentOut --> [*]
-    Created --> [*]
+    [*] --> AtDepositAddress: sent to the deposit address
+    AtDepositAddress --> Requested: requestCredit
+    Requested --> AtDepositAddress: it failed
+    AtDepositAddress --> Reclaiming: reclaimDeposit
+    Reclaiming --> AtDepositAddress: it failed
+    Reclaiming --> Reclaimed: it landed
+    Requested --> AtMainAddress: it landed
+    AtMainAddress --> Attested: executed
+    Attested --> AtMainAddress: lost
+    Attested --> Minted: mint
+    Reclaimed --> [*]
+    Minted --> [*]
 ```
 
-*It failed* covers a transfer that failed and one that never landed. *Executed* is the signers' answer, and *lost* is what can happen to it.
+*It failed* covers a transfer that failed and one that never landed. *Executed* is the outcome Sig Network attests, and *lost* is what can happen to that attestation.
 
-| State | Where the money is | Known on Midnight as | Who can move it on |
+| State | Where the funds are | Known on Midnight as | Who can move it on |
 |---|---|---|---|
-| AtAddress | the deposit address | nothing: a contract cannot see outside | anyone, by `count`, if it is at least the token's `smallest`; its owner, by `ticket` and `sendOut` |
-| Signed | the same | a request | anyone, by sending the signed transfer with fee money |
-| Leaving | the same | a request | the same |
-| AtMain | the main address | nothing yet | the signers, by answering; anyone, by [asking again](flows.md#an-answer-is-late-or-lost) |
-| Answered | the main address | a signed answer | anyone, by `mint`, with no time limit |
-| Created | the main address | the id in `created`, for ever | nobody. It is a withdrawal's money now |
-| SentOut | wherever its owner said | nothing | nobody |
+| AtDepositAddress | the deposit address | nothing: a contract cannot see the external chain | anyone, by `requestCredit`, if it is at least the token's `minAmount`; its owner, by `issueTicket` and `reclaimDeposit` |
+| Requested | the same | a request | anyone, by sending the signed transfer with gas funds |
+| Reclaiming | the same | a request | the same |
+| AtMainAddress | the main address | nothing yet | Sig Network, by attesting; anyone, by [requesting again](flows.md#attestation-late-or-lost) |
+| Attested | the main address | a signed attestation | anyone, by `mint`, with no time limit |
+| Minted | the main address | the id in `minted`, permanently | no one. The funds now back withdrawals |
+| Reclaimed | wherever its owner said | nothing | no one |
 
-- **Signed and Leaving are not separate worlds.** Several requests can be signed for one deposit at once. They compete for the same balance, and on Ethereum for the same nonce, so at most one of them moves the same money.
-- **A signature outlives the wish behind it.** On Ethereum a signed transfer that never landed stays valid until its nonce is used by another. It can still land months later, and then goes where it says: to the main address, where anyone can `mint` it for the owner, or to the address the owner's ticket named. On Tron it dies at its expiry.
+- **Requested and Reclaiming can hold at the same time.** Several requests can be signed for one deposit at once. They compete for the same balance, and on Ethereum for the same nonce, so at most one of them moves the same funds.
+- **A signature stays usable after the request is no longer wanted.** On Ethereum a signed transfer that never landed stays valid until its nonce is used by another. It can still land months later, and then goes where it says: to the main address, where anyone can `mint` it for the owner, or to the address the owner's ticket named. On Tron it can no longer land after its expiration.
 
-## A withdrawal
+## Withdrawal
 
 ```mermaid
 stateDiagram-v2
     direction TB
     [*] --> Recorded: withdraw
-    Recorded --> Recorded: sendAgain (Ethereum), remind (Tron)
+    Recorded --> Recorded: resubmitWithdrawal
     Recorded --> Paid: a payment landed and worked
-    Recorded --> Refused: a payment landed and failed
+    Recorded --> Rejected: a payment landed and failed
     Recorded --> Expired: Tron only, no payment landed in time
-    Paid --> Closed: finish, on executed
-    Refused --> Returned: finish, on failed
-    Expired --> Returned: finish, on unviable
-    Closed --> [*]
-    Returned --> [*]
+    Paid --> Settled: settleWithdrawal, on executed
+    Rejected --> MintedBack: settleWithdrawal, on failed
+    Expired --> MintedBack: settleWithdrawal, on unviable
+    Settled --> [*]
+    MintedBack --> [*]
 ```
 
-| State | The token | The dollars | Who can move it on |
+| State | The bridged token | The funds | Who can move it on |
 |---|---|---|---|
-| Recorded | in the contract, out of use | at the main address | anyone, by sending the signed payment with fee money. If it was never asked for, `sendAgain` or `remind` comes first |
-| Paid | in the contract | with the person | anyone, by `finish`, which only removes the record. Nothing waits for it |
-| Refused | in the contract | at the main address | anyone, by `finish` |
+| Recorded | in the contract, out of use | at the main address | anyone, by sending the signed payment with gas funds. If it was never requested, `resubmitWithdrawal` comes first |
+| Paid | in the contract | with the user | anyone, by `settleWithdrawal`, which only removes the record. Nothing waits for it |
+| Rejected | in the contract | at the main address | anyone, by `settleWithdrawal` |
 | Expired | in the contract | at the main address | the same |
-| Closed | in the contract for good | with the person | nobody |
-| Returned | created again, for `back` | at the main address | its new holder, by a new withdrawal |
+| Settled | in the contract permanently | with the user | no one |
+| MintedBack | minted again, for `refundTo` | at the main address | its new holder, by a new withdrawal |
 
-**There is no way from Recorded to Returned on Ethereum without a payment landing.** A payment nobody sends stays valid, so returning the token would risk paying twice. Whoever wants the token back sends the payment on and lets it fail or succeed.
+**On Ethereum, Recorded cannot become MintedBack without a payment landing.** A payment no one sends stays valid, so minting the token back would risk paying twice. Whoever wants the token back sends the payment on and lets it fail or succeed.
 
-**`unviable` on Ethereum moves nothing.** It means another attempt took the nonce, and that attempt is the one whose answer counts.
+**`unviable` on Ethereum moves nothing.** It means another attempt took the nonce, and that attempt is the one whose attestation matters.
 
-## A request
+## Request
 
-The same in both designs: [shared.md](../shared.md#what-becomes-of-a-request).
+The same in both designs: [shared.md](../shared.md#request-states).
 
-## A lane
+## Payout address
 
 ```mermaid
 stateDiagram-v2
     direction LR
-    [*] --> Unused: a secret is made
-    Unused --> Opening: openLane for a token
-    Unused --> Unused: withdraw, which fails outside
+    [*] --> Unused: a secret is generated
+    Unused --> Opening: openPayoutAddress
+    Unused --> Unused: withdraw, which fails
     Opening --> Open: the approval landed
-    Opening --> Unused: it failed or never landed
+    Opening --> Unused: it failed<br/>or never landed
     Open --> Open: withdraw
     Open --> Abandoned: the secret is lost
     Abandoned --> [*]
 ```
 
-- **Open is for each token.** A lane that can spend USDC cannot spend USDT until that is approved as well.
-- **Midnight does not know whether a lane is open.** An application looks on the outside network before it offers `withdraw`.
-- **On Ethereum the payments of one lane go in order.** One that nobody pays the fee for holds up those behind it, until anybody sends it.
-- **Abandoned costs only the fee money on it.** Withdrawals already recorded need no secret to finish.
+- **Open is for each token.** A payout address that can spend USDC cannot spend USDT until that is approved as well.
+- **Midnight does not know whether a payout address is open.** An application looks on the external chain before it offers `withdraw`.
+- **On Ethereum the payments of one payout address go in order.** One whose gas no one pays holds up those behind it, until someone sends it.
+- **Abandoning a payout address loses only the gas funds on it.** Withdrawals already recorded need no secret to complete.
 
-## A ticket
+## Ticket
 
 ```mermaid
 stateDiagram-v2
     direction LR
-    [*] --> Held: ticket, by anyone
-    Held --> Used: sendOut, before it ends
-    Held --> Dead: it ends
+    [*] --> Held: issueTicket, by anyone
+    Held --> Used: reclaimDeposit, before the deadline
+    Held --> Expired: the deadline passes
     Used --> [*]
-    Dead --> [*]
+    Expired --> [*]
 ```
 
-A ticket is an ordinary token on Midnight. It goes to the owner of the deposit address it is about, and says one destination and one end time. **Whoever holds it before it ends can send that deposit address's money to that destination.** Its owner who keeps it, or ignores it, risks nothing. Passing on a ticket nobody asked for can give a stranger's destination one signed transfer, and on Ethereum that transfer has no end date, so it can also take money that arrives later.
+A ticket is an ordinary token on Midnight. It goes to the owner of the deposit address it is about, and names one destination and one deadline. **Whoever holds it before the deadline can send that deposit address's funds to that destination.** An owner who keeps it, or ignores it, risks nothing. Passing on an unsolicited ticket can give a third party's destination one signed transfer, and on Ethereum that transfer has no expiration, so it can also take funds that arrive later.
 
-So an application makes a ticket and uses it in one sitting, never offers to send one on, and shows one it does not know for what it is: until it ends, `tickets` in the token contract says which destination and until when. There is never more than one of the same ticket, so an entry is always about the one that exists.
+So an application issues a ticket and uses it in one sitting, never offers to send one on, and tells the user what an unknown ticket does: until the deadline, `tickets` in the token contract says which destination and until when. There is never more than one of the same ticket, so an entry is always about the one that exists.

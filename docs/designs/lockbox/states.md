@@ -2,89 +2,89 @@
 
 What each thing can become, and who can make it so. The steps themselves are in [flows.md](flows.md), the checks in [contracts.md](contracts.md).
 
-**Final** means in a block that its network will not undo. The signers act on nothing earlier.
+**Final** means in a block that its chain will not undo. Sig Network acts on nothing earlier.
 
-## A deposit
+## Deposit
 
 ```mermaid
 stateDiagram-v2
     direction TB
-    [*] --> Waiting: deposit
-    Waiting --> Refunded: refund, by its depositor
-    Waiting --> Ordered: ask
-    Ordered --> Waiting: the order failed or ended
-    Ordered --> Refunded: refund, before the order lands
-    Ordered --> Counted: take
-    Counted --> Answered: executed
-    Answered --> Counted: lost
-    Answered --> Created: mint
+    [*] --> Pending: deposit
+    Pending --> Refunded: refund, by its depositor
+    Pending --> Requested: requestCredit
+    Requested --> Pending: the order failed or expired
+    Requested --> Refunded: refund, before the order lands
+    Requested --> Credited: credit
+    Credited --> Attested: attestation: executed
+    Attested --> Credited: attestation lost
+    Attested --> Minted: mint
     Refunded --> [*]
-    Created --> [*]
+    Minted --> [*]
 ```
 
 | State | In the lockbox | On Midnight | Who can move it on |
 |---|---|---|---|
-| Waiting | `waiting` | nothing: a contract cannot see outside | its depositor, by `refund`; whoever has its secret, by `ask` |
-| Ordered | the same | a request | anyone, by sending the signed order; its depositor, still by `refund` |
-| Refunded | removed | nothing | nobody |
-| Counted | `counted` | nothing yet | the signers, by answering; anyone, by [asking again](flows.md#an-answer-is-late-or-lost) |
-| Answered | `counted` | a signed answer | anyone, by `mint`, with no time limit |
-| Created | `counted`. It is a withdrawal's money now | the number in `created`, for ever | nobody |
+| Pending | `totalPending` | nothing: a contract cannot see another chain | its depositor, by `refund`; whoever has its secret, by `requestCredit` |
+| Requested | the same | a request | anyone, by sending the signed order; its depositor, still by `refund` |
+| Refunded | removed | nothing | no one |
+| Credited | `totalCredited` | nothing yet | Sig Network, by attesting; anyone, by [requesting again](flows.md#attestation-late-or-lost) |
+| Attested | `totalCredited` | a signed attestation | anyone, by `mint`, with no time limit |
+| Minted | `totalCredited`. These funds now back bridged tokens that can be withdrawn | the deposit id in `minted`, permanently | no one |
 
-- **`refund` and `take` exclude each other** inside one contract. Whichever lands first decides, and the other is refused.
-- **A signed order outlives the wish behind it,** for as long as its `until` says, at most a day. Anyone can send it in that time. So a depositor who changed his mind does not wait: he refunds, and the order can then never work.
-- **Above the limit, or while money is missing,** the order fails, and the deposit is waiting as before.
-- **Taking a counted deposit again** answers "true" and leaves everything as it is. Anyone can have it done.
+- **`refund` and `credit` exclude each other** inside one contract. Whichever lands first decides, and the other reverts.
+- **A signed order stays usable until its `deadline`,** at most a day, even if the depositor no longer wants the credit. Anyone can send it in that time. So a depositor who changed their mind does not wait: they refund, and the order can then never work.
+- **Above the limit, or while funds are missing,** the order fails, and the deposit is pending as before.
+- **A second `credit` of a credited deposit** returns true and changes nothing. Anyone can have it done.
 
-## A withdrawal
+## Withdrawal
 
 ```mermaid
 stateDiagram-v2
     direction LR
     [*] --> Recorded: withdraw
-    Recorded --> Sent: anyone sends a signed payment
-    Sent --> Recorded: it failed or expired
-    Sent --> Paid: it worked
+    Recorded --> Submitted: anyone sends a signed payment
+    Submitted --> Recorded: it failed or expired
+    Submitted --> Paid: it succeeded
     Paid --> [*]
 ```
 
-| State | The token | The dollars | Who can move it on |
+| State | The bridged token | The funds | Who can move it on |
 |---|---|---|---|
-| Recorded | in the contract, out of use | in the lockbox | anyone, by sending a signed payment with fee money, or by `sendAgain` first; its owner, by `ticket` and `changeAddress`, if the address does not work |
-| Sent | the same | the same | nobody has to. Others may send further payments at the same time |
-| Paid | in the contract for good | with the person | nobody. The lockbox remembers the id |
+| Recorded | in the contract, out of circulation | in the lockbox | anyone, by sending a signed payment with gas funds, or by `resubmitWithdrawal` first; its owner, by `issueTicket` and `changeDestination`, if the address does not work |
+| Submitted | the same | the same | no one has to. Others may send further payments at the same time |
+| Paid | in the contract permanently | with the user | no one. The lockbox remembers the id |
 
-**The record on Midnight does not say whether it was paid.** The lockbox does: `paid(id)`. There is nothing to tidy up, and no answer is needed.
+**The record on Midnight does not say whether it was paid.** The lockbox does: `withdrawalPaid(id)`. There is nothing to clean up, and no attestation is needed.
 
-**It has one end only.** [Decision 11](../../adr/0011-a-withdrawal-is-paid-never-returned.md) says why it can never become a token again.
+**It has only one end state.** [Decision 11](../../adr/0011-a-withdrawal-is-paid-never-returned.md) says why it can never become a token again.
 
-## A request
+## Request
 
-The same in both designs: [shared.md](../shared.md#what-becomes-of-a-request). Here a request that is never answered holds up nobody.
+The same in both designs: [shared.md](../shared.md#request-states). Here a request that never gets an attestation holds up no one.
 
-## A one-time address
+## One-time address
 
 ```mermaid
 stateDiagram-v2
     direction LR
-    [*] --> Known: a secret is made
-    Known --> Funded: fee money arrives
-    Funded --> Left: nobody uses it again
-    Left --> [*]
+    [*] --> Derived: a secret is generated
+    Derived --> Funded: gas funds arrive
+    Funded --> Retired: no one uses it again
+    Retired --> [*]
 ```
 
-It holds fee money and never tokens. What an order leaves over stays for the next one of the same secret. On Ethereum its orders go in the order of their nonces, and only its own: nobody else waits behind it. On Tron it can send only after fee money made it an account.
+It holds gas funds and never tokens. What an order leaves over stays for the next one of the same secret. On Ethereum its orders go in the order of their nonces, and only its own: no one else waits behind it. On Tron it can send only after receiving gas funds has made it an account.
 
-## A ticket
+## Ticket
 
 ```mermaid
 stateDiagram-v2
     direction LR
-    [*] --> Held: ticket, by anyone
-    Held --> Used: changeAddress
+    [*] --> Held: issueTicket, by anyone
+    Held --> Used: changeDestination
     Used --> [*]
 ```
 
-A ticket is an ordinary token on Midnight. It goes to the owner of the withdrawal it is about. **Whoever holds it can send that withdrawal's money to any address, until it is paid.** It has no end time. After the payment it is worth nothing, and stays in the wallet.
+A ticket is an ordinary token on Midnight. It goes to the owner of the withdrawal it is about. **Whoever holds it can send that withdrawal's funds to any address, until it is paid.** It has no deadline. After the payment it is worth nothing, and stays in the wallet.
 
-So an application makes a ticket and uses it in one sitting, and never offers to send one on. A wallet that finds an unknown token of the bridge's contract can recognise it: its kind follows from the ids in `withdrawals`. **A stranger can have one made for an owner, and then ask him for it.** An owner who keeps it, or ignores it, risks nothing.
+So an application issues a ticket and uses it in one sitting, and never offers to send one on. A wallet that finds an unknown token of the bridge's contract can recognise it: its token type follows from the ids in `withdrawals`. **A third party can have one issued to an owner, and then ask the owner for it.** An owner who keeps it, or ignores it, risks nothing.

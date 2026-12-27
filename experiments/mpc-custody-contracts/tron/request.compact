@@ -2,8 +2,8 @@
 include "../../shared/compact/order";
 include "../../shared/compact/tron";
 
-circuit requestOf(sender: ContractAddress, o: Order<3>, f: Fees): SignBidirectionalEventV1<TronTriggerSmartContractTxParams<3>, 32, 0> {
-  assert(f.limit > 0 && f.limit <= 15000000000, "fee limit out of range");
-  assert(f.ends >= 86400 && blockTimeGte((f.ends - 86400) as Uint<64>), "expires more than a day ahead");
-  return built<3>(sender, o, f);
+circuit requestOf(sender: ContractAddress, order: Order<3>, fields: TxFields): SignBidirectionalEventV1<TronTriggerSmartContractTxParams<3>, 32, 0> {
+  assert(fields.feeLimit > 0 && fields.feeLimit <= 15000000000, "fee limit out of range");
+  assert(fields.expiration >= 86400 && blockTimeGte((fields.expiration - 86400) as Uint<64>), "expiration more than a day ahead");
+  return buildRequest<3>(sender, order, fields);
 }

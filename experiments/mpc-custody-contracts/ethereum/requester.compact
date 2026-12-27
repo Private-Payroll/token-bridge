@@ -1,0 +1,76 @@
+pragma language_version >= 0.29;
+import CompactStandardLibrary;
+import "@sig-net/midnight/src/Signet";
+include "request";
+
+// When a request was made, and for `requestCredit` whose deposit it is: the request holds only a hash of that, and mint needs it.
+export struct RequestDetails { requestedAt: Uint<64>; to: UserAddress; index: Uint<64>; }
+
+export ledger requests: SignBidirectionalEventMapV1<EvmType2TxParams<3, 0, 0>, 32>;
+export ledger requestDetails: Map<RequestId, RequestDetails>;
+export ledger tokenContract: TokenContract;
+export ledger paired: Boolean;
+
+contract TokenContract {
+  circuit requestCredit(token: Bytes<20>, amount: Uint<64>, to: UserAddress, index: Uint<64>): Order<3>;
+  circuit reclaimDeposit(token: Bytes<20>, amount: Uint<128>, destination: Bytes<20>, to: UserAddress, index: Uint<64>, deadline: Uint<64>): Order<3>;
+  circuit openPayoutAddress(token: Bytes<20>, commitment: Bytes<32>): Order<3>;
+  circuit withdraw(token: Bytes<20>, amount: Uint<64>, destination: Bytes<20>, refundTo: UserAddress, secret: Bytes<32>, fields: TxFields): Order<3>;
+  circuit resubmitWithdrawal(withdrawalId: RequestId, fields: TxFields): Order<3>;
+}
+
+export circuit pair(contractRef: TokenContract): [] {
+  assert(!paired, "already paired");
+  tokenContract = disclose(contractRef);
+  paired = true;
+}
+
+circuit submit(signer: SignetSigner, now: Uint<64>, order: Order<3>, fields: TxFields, to: UserAddress, index: Uint<64>): RequestId {
+  assert(blockTimeLte(now) && blockTimeGte((now - 600) as Uint<64>), "timestamp out of range");
+  const request = requestOf(kernel.self(), order, fields);
+  const id = requestIdOf<3>(request);
+  requests.insert(id, request);
+  requestDetails.insert(id, RequestDetails { requestedAt: now, to: to, index: index });
+  signer.signBidirectional(id, constructSignBidirectionalEventNotificationV1(kernel.self(), 1, [0, 0, 0, 0]));
+  return id;
+}
+
+export circuit requestCredit(signer: SignetSigner, now: Uint<64>, token: Bytes<20>, amount: Uint<64>, to: UserAddress, index: Uint<64>, fields: TxFields): RequestId {
+  assert(paired, "not paired");
+  const order = tokenContract.requestCredit(disclose(token), disclose(amount), disclose(to), disclose(index));
+  return submit(disclose(signer), disclose(now), disclose(order), disclose(fields), disclose(to), disclose(index));
+}
+
+export circuit reclaimDeposit(signer: SignetSigner, now: Uint<64>, token: Bytes<20>, amount: Uint<128>, destination: Bytes<20>, to: UserAddress, index: Uint<64>, deadline: Uint<64>, fields: TxFields): RequestId {
+  assert(paired, "not paired");
+  const order = tokenContract.reclaimDeposit(disclose(token), disclose(amount), disclose(destination), disclose(to), disclose(index), disclose(deadline));
+  return submit(disclose(signer), disclose(now), disclose(order), disclose(fields), default<UserAddress>, 0);
+}
+
+export circuit openPayoutAddress(signer: SignetSigner, now: Uint<64>, token: Bytes<20>, commitment: Bytes<32>, fields: TxFields): RequestId {
+  assert(paired, "not paired");
+  const order = tokenContract.openPayoutAddress(disclose(token), disclose(commitment));
+  return submit(disclose(signer), disclose(now), disclose(order), disclose(fields), default<UserAddress>, 0);
+}
+
+export circuit withdraw(signer: SignetSigner, now: Uint<64>, token: Bytes<20>, amount: Uint<64>, destination: Bytes<20>, refundTo: UserAddress, secret: Bytes<32>, fields: TxFields): RequestId {
+  assert(paired, "not paired");
+  const order = tokenContract.withdraw(disclose(token), disclose(amount), disclose(destination), disclose(refundTo), disclose(secret), disclose(fields));
+  return submit(disclose(signer), disclose(now), disclose(order), disclose(fields), default<UserAddress>, 0);
+}
+
+export circuit resubmitWithdrawal(signer: SignetSigner, now: Uint<64>, withdrawalId: RequestId, fields: TxFields): RequestId {
+  assert(paired, "not paired");
+  const order = tokenContract.resubmitWithdrawal(disclose(withdrawalId), disclose(fields));
+  return submit(disclose(signer), disclose(now), disclose(order), disclose(fields), default<UserAddress>, 0);
+}
+
+export circuit prune(ids: Vector<4, RequestId>): [] {
+  for (const entry of ids) {
+    const id = disclose(entry);
+    if (requests.member(id) && blockTimeGte((requestDetails.lookup(id).requestedAt + 3600) as Uint<64>)) {
+      requests.remove(id);
+      requestDetails.remove(id);
+    }
+  }
+}

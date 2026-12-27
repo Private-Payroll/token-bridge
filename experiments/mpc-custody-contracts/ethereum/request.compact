@@ -1,9 +1,9 @@
-// The request, with the two bounds this design needs on the caller's fees.
+// The request, with the two bounds this design needs on the caller's gas fields.
 include "../../shared/compact/order";
 include "../../shared/compact/ethereum";
 
-circuit requestOf(sender: ContractAddress, o: Order<3>, f: Fees): SignBidirectionalEventV1<EvmType2TxParams<3, 0, 0>, 32, 0> {
-  assert(f.gas >= 100000 && f.gas <= 1000000, "gas limit out of range");
-  assert(f.tip <= f.cap, "tip above the fee cap");
-  return built<3>(sender, o, f);
+circuit requestOf(sender: ContractAddress, order: Order<3>, fields: TxFields): SignBidirectionalEventV1<EvmType2TxParams<3, 0, 0>, 32, 0> {
+  assert(fields.gasLimit >= 100000 && fields.gasLimit <= 1000000, "gas limit out of range");
+  assert(fields.maxPriorityFeePerGas <= fields.maxFeePerGas, "priority fee above max fee");
+  return buildRequest<3>(sender, order, fields);
 }

@@ -1,68 +1,75 @@
-// The token contract, but for its constructor. `built`, `idOf` and `outsideChain` come from the including file.
+// The token contract, except its constructor. `buildRequest`, `requestIdOf` and `externalChainId` come from the including file.
 
-circuit callOf(path: Bytes<32>, selector: Bytes<4>, words: Vector<5, Bytes<32>>): Order<5> {
-  return Order<5> { chainId: outsideChain(), path: path, target: lockbox, selector: selector, wordCount: 5, words: words,
+circuit lockboxOrder(path: Bytes<32>, selector: Bytes<4>, words: Vector<5, Bytes<32>>): Order<5> {
+  return Order<5> { chainId: externalChainId(), path: path, target: lockbox, selector: selector, wordCount: 5, words: words,
     returnsValue: true };
 }
 
-// Has the lockbox take a deposit: from "can go back" to "stands behind the token".
-circuit takingOf(asset: Bytes<20>, amount: Uint<64>, to: UserAddress, number: Uint<64>, until: Uint<64>, path: Bytes<32>): Order<5> {
-  return callOf(path, takeSelector(),
-    [evmAddressAbiWord(asset), numericAbiWord(amount), to.bytes, numericAbiWord(number), numericAbiWord(until)]);
+// Orders the lockbox to credit a deposit. It can then no longer be refunded, and backs the bridged token.
+circuit creditOrder(token: Bytes<20>, amount: Uint<64>, to: UserAddress, depositId: Uint<64>, deadline: Uint<64>, path: Bytes<32>): Order<5> {
+  return lockboxOrder(path, creditSelector(),
+    [evmAddressAbiWord(token), numericAbiWord(amount), to.bytes, numericAbiWord(depositId), numericAbiWord(deadline)]);
 }
 
-// Has the lockbox pay a withdrawal, always with what is on record, from any one-time address.
-circuit paymentOf(id: Bytes<32>, w: Withdrawal, path: Bytes<32>): Order<5> {
-  return callOf(path, paySelector(),
-    [evmAddressAbiWord(w.asset), numericAbiWord(w.amount), evmAddressAbiWord(w.dest), id, path]);
+// Orders the lockbox to pay a withdrawal, always as recorded, from any one-time address.
+circuit paymentOrder(withdrawalId: Bytes<32>, withdrawal: Withdrawal, path: Bytes<32>): Order<5> {
+  return lockboxOrder(path, paySelector(),
+    [evmAddressAbiWord(withdrawal.token), numericAbiWord(withdrawal.amount), evmAddressAbiWord(withdrawal.destination), withdrawalId, path]);
 }
 
-export circuit ask(asset: Bytes<20>, amount: Uint<64>, to: UserAddress, number: Uint<64>, until: Uint<64>, secret: Bytes<32>): Order<5> {
-  const end = disclose(until);
-  assert(blockTimeGte((end - 86400) as Uint<64>), "ends more than a day ahead");
-  return takingOf(disclose(asset), disclose(amount), disclose(to), disclose(number), end, takePath(disclose(commitment(secret))));
+export circuit requestCredit(token: Bytes<20>, amount: Uint<64>, to: UserAddress, depositId: Uint<64>, deadline: Uint<64>, secret: Bytes<32>): Order<5> {
+  const publicDeadline = disclose(deadline);
+  assert(blockTimeGte((publicDeadline - 86400) as Uint<64>), "deadline more than a day ahead");
+  return creditOrder(disclose(token), disclose(amount), disclose(to), disclose(depositId), publicDeadline, creditPath(disclose(commitment(secret))));
 }
 
-export circuit mint(answer: RespondBidirectionalEventV1, asset: Bytes<20>, amount: Uint<64>, to: UserAddress, number: Uint<64>, until: Uint<64>, path: Bytes<32>, f: Fees): [] {
-  const a = disclose(answer); const t = disclose(asset); const m = disclose(amount); const u = disclose(to); const n = disclose(number);
-  const o = takingOf(t, m, u, n, disclose(until), disclose(path));
-  assert(a.requestId == idOf<5>(built<5>(asker, o, disclose(f))), "answer to another request");
-  assert(verifyRespondBidirectionalAttestationV1(a, answerKey), "answer not signed by the signers");
-  assert(a.outputKind == OutputKind.executed, "the deposit was not counted");
-  assert(!created.member(n), "already created");
-  created.insert(n);
-  mintUnshieldedToken(tokenDomain(t), m, right<ContractAddress, UserAddress>(u));
+export circuit mint(attestation: RespondBidirectionalEventV1, token: Bytes<20>, amount: Uint<64>, to: UserAddress, depositId: Uint<64>, deadline: Uint<64>, path: Bytes<32>, fields: TxFields): [] {
+  const publicAttestation = disclose(attestation);
+  const publicToken = disclose(token);
+  const publicAmount = disclose(amount);
+  const recipient = disclose(to);
+  const publicDepositId = disclose(depositId);
+  const order = creditOrder(publicToken, publicAmount, recipient, publicDepositId, disclose(deadline), disclose(path));
+  assert(publicAttestation.requestId == requestIdOf<5>(buildRequest<5>(requester, order, disclose(fields))), "request id mismatch");
+  assert(verifyRespondBidirectionalAttestationV1(publicAttestation, responseKey), "invalid attestation signature");
+  assert(publicAttestation.outputKind == OutputKind.executed, "deposit not credited");
+  assert(!minted.member(publicDepositId), "already minted");
+  minted.insert(publicDepositId);
+  mintUnshieldedToken(tokenDomain(publicToken), publicAmount, right<ContractAddress, UserAddress>(recipient));
 }
 
-export circuit withdraw(asset: Bytes<20>, amount: Uint<64>, dest: Bytes<20>, owner: UserAddress, secret: Bytes<32>): Order<5> {
-  const a = disclose(asset); const m = disclose(amount); const d = disclose(dest);
-  const id = payPath(disclose(commitment(secret))); // the first path is also the withdrawal's name
-  assert(m > 0, "nothing to pay");
-  assert(d != default<Bytes<20>> && d != lockbox, "address not allowed");
-  assert(!withdrawals.member(id), "this secret was already used");
-  receiveUnshielded(tokenType(tokenDomain(a), kernel.self()), m);
-  const w = Withdrawal { asset: a, amount: m, dest: d, owner: disclose(owner) };
-  withdrawals.insert(id, w);
-  return paymentOf(id, w, id);
+export circuit withdraw(token: Bytes<20>, amount: Uint<64>, destination: Bytes<20>, owner: UserAddress, secret: Bytes<32>): Order<5> {
+  const publicToken = disclose(token);
+  const publicAmount = disclose(amount);
+  const publicDestination = disclose(destination);
+  const withdrawalId = payPath(disclose(commitment(secret))); // the first path is also the withdrawal's id
+  assert(publicAmount > 0, "amount is zero");
+  assert(publicDestination != default<Bytes<20>> && publicDestination != lockbox, "invalid destination");
+  assert(!withdrawals.member(withdrawalId), "secret already used");
+  receiveUnshielded(tokenType(tokenDomain(publicToken), kernel.self()), publicAmount);
+  const withdrawal = Withdrawal { token: publicToken, amount: publicAmount, destination: publicDestination, owner: disclose(owner) };
+  withdrawals.insert(withdrawalId, withdrawal);
+  return paymentOrder(withdrawalId, withdrawal, withdrawalId);
 }
 
-export circuit sendAgain(id: Bytes<32>, secret: Bytes<32>): Order<5> {
-  const i = disclose(id);
-  assert(withdrawals.member(i), "no such withdrawal");
-  return paymentOf(i, withdrawals.lookup(i), payPath(disclose(commitment(secret))));
+export circuit resubmitWithdrawal(withdrawalId: Bytes<32>, secret: Bytes<32>): Order<5> {
+  const id = disclose(withdrawalId);
+  assert(withdrawals.member(id), "unknown withdrawal");
+  return paymentOrder(id, withdrawals.lookup(id), payPath(disclose(commitment(secret))));
 }
 
-// Gives the owner of a withdrawal the one thing that changes its address. Anyone may, because it goes to the owner.
-export circuit ticket(id: Bytes<32>): [] {
-  const i = disclose(id);
-  assert(withdrawals.member(i), "no such withdrawal");
-  mintUnshieldedToken(ticketDomain(i), 1, right<ContractAddress, UserAddress>(withdrawals.lookup(i).owner));
+// Mints the owner of a withdrawal the ticket that changes its destination. Anyone may call it, because the ticket goes to the owner.
+export circuit issueTicket(withdrawalId: Bytes<32>): [] {
+  const id = disclose(withdrawalId);
+  assert(withdrawals.member(id), "unknown withdrawal");
+  mintUnshieldedToken(ticketDomain(id), 1, right<ContractAddress, UserAddress>(withdrawals.lookup(id).owner));
 }
 
-export circuit changeAddress(id: Bytes<32>, dest: Bytes<20>): [] {
-  const i = disclose(id); const d = disclose(dest);
-  assert(withdrawals.member(i), "no such withdrawal");
-  assert(d != default<Bytes<20>> && d != lockbox, "address not allowed");
-  receiveUnshielded(tokenType(ticketDomain(i), kernel.self()), 1);
-  withdrawals.insert(i, Withdrawal { ...withdrawals.lookup(i), dest: d });
+export circuit changeDestination(withdrawalId: Bytes<32>, destination: Bytes<20>): [] {
+  const id = disclose(withdrawalId);
+  const publicDestination = disclose(destination);
+  assert(withdrawals.member(id), "unknown withdrawal");
+  assert(publicDestination != default<Bytes<20>> && publicDestination != lockbox, "invalid destination");
+  receiveUnshielded(tokenType(ticketDomain(id), kernel.self()), 1);
+  withdrawals.insert(id, Withdrawal { ...withdrawals.lookup(id), destination: publicDestination });
 }

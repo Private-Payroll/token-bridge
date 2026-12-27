@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Random play of the mpc-custody rules against an outside network. Python 3.9 or later, nothing to install.
+"""Randomised model test of the mpc-custody rules against an external chain. Python 3.9 or later, nothing to install.
 
-    python3 model.py                   play both networks with every rule in place
+    python3 model.py                   run both chains with every rule in place
     python3 model.py --break-each      leave out one rule at a time; every one must be caught
-    python3 model.py --games 20000     how many games for each network (2000 if not given)
+    python3 model.py --runs 20000      how many runs for each chain (2000 if not given)
 """
 import argparse
 import random
@@ -11,92 +11,92 @@ import random
 EXECUTED, FAILED, UNVIABLE = "executed", "failed", "unviable"
 
 RULES = {
-    "ask-again": "a lost answer can be brought back by asking again",
-    "created-once": "an answered deposit is remembered, and creates its token once",
-    "executed-only": "a deposit creates a token only on the answer executed",
-    "one-number": "every attempt at a withdrawal uses the withdrawal's own account number (Ethereum)",
-    "next-number": "each withdrawal of a lane takes the lane's next number (Ethereum)",
-    "same-number": "finish compares the account number in the answer with the withdrawal's (Ethereum)",
-    "no-unviable": "on Ethereum an attempt answered unviable does not return the token",
-    "answer-first": "the token returns only on a signed answer",
+    "request-again": "a lost attestation can be recovered by requesting again",
+    "mint-once": "an attested deposit is remembered, and minted once",
+    "executed-only": "a deposit is minted only on the outcome executed",
+    "one-nonce": "every attempt at a withdrawal uses the withdrawal's own nonce (Ethereum)",
+    "next-nonce": "each withdrawal of a payout address uses its next nonce (Ethereum)",
+    "match-nonce": "settling compares the nonce in the attestation with the withdrawal's (Ethereum)",
+    "no-unviable": "on Ethereum an attempt attested unviable does not mint the token back",
+    "attestation-first": "the token is minted back only on a signed attestation",
 }
 
 
-class Broken(Exception):
-    """The game reached a state the design forbids."""
+class InvariantViolation(Exception):
+    """The run reached a state the design forbids."""
 
 
 class Request:
-    def __init__(self, kind, path, number, amount, ends, withdrawal=None):
-        self.kind, self.path, self.number, self.amount = kind, path, number, amount
-        self.ends, self.withdrawal = ends, withdrawal
-        self.outcome, self.answered = None, False
+    def __init__(self, kind, path, nonce, amount, expires, withdrawal=None):
+        self.kind, self.path, self.nonce, self.amount = kind, path, nonce, amount
+        self.expires, self.withdrawal = expires, withdrawal
+        self.outcome, self.attested = None, False
 
 
 class Withdrawal:
-    def __init__(self, lane, number, amount):
-        self.lane, self.number, self.amount = lane, number, amount
+    def __init__(self, payout, nonce, amount):
+        self.payout, self.nonce, self.amount = payout, nonce, amount
         self.attempts, self.payments = [], 0
         self.state = "open"  # then "paid" or "returned"
 
 
-class Game:
+class Simulation:
     def __init__(self, seed, tron, left_out):
         self.r = random.Random(seed)
         self.seed, self.tron, self.left_out = seed, tron, left_out
         self.now = 0
-        self.main = 0                 # outside tokens at the main address
-        self.at_deposit = {}          # outside tokens at each deposit address
-        self.used_numbers = {}        # the outside network's next number for each address
+        self.main = 0                 # external tokens at the main address
+        self.at_deposit = {}          # external tokens at each deposit address
+        self.used_nonces = {}        # the external chain's next nonce for each address
         self.requests, self.withdrawals = [], []
-        self.lane_next = {}
-        self.created = set()
-        self.supply = 0               # tokens in people's hands on Midnight
+        self.payout_next = {}
+        self.minted = set()
+        self.supply = 0               # bridged tokens held by users
 
     def rule(self, name):
         return name != self.left_out
 
     # What the contracts do
 
-    def ask(self, kind, path, number, amount, withdrawal=None):
-        q = Request(kind, path, number, amount, self.now + self.r.randint(1, 20), withdrawal)
+    def request(self, kind, path, nonce, amount, withdrawal=None):
+        q = Request(kind, path, nonce, amount, self.now + self.r.randint(1, 20), withdrawal)
         self.requests.append(q)
         return q
 
-    def withdraw(self, lane, amount):
+    def withdraw(self, payout, amount):
         self.supply -= amount
-        number = self.lane_next.get(lane, 0)
-        if self.rule("next-number") or self.r.random() < 0.5:
-            self.lane_next[lane] = number + 1
-        w = Withdrawal(lane, number, amount)
+        nonce = self.payout_next.get(payout, 0)
+        if self.rule("next-nonce") or self.r.random() < 0.5:
+            self.payout_next[payout] = nonce + 1
+        w = Withdrawal(payout, nonce, amount)
         self.withdrawals.append(w)
-        w.attempts.append(self.ask("pay", lane, number, amount, w))
+        w.attempts.append(self.request("pay", payout, nonce, amount, w))
 
-    def send_again(self, w):
+    def resubmit(self, w):
         if self.tron:
             return
-        number = w.number if self.rule("one-number") else self.used_numbers.get(w.lane, 0)
-        w.attempts.append(self.ask("pay", w.lane, number, w.amount, w))
+        nonce = w.nonce if self.rule("one-nonce") else self.used_nonces.get(w.payout, 0)
+        w.attempts.append(self.request("pay", w.payout, nonce, w.amount, w))
 
     def mint(self, q):
-        if not q.answered or q.kind != "collect":
+        if not q.attested or q.kind != "credit":
             return
         if q.outcome != EXECUTED and self.rule("executed-only"):
             return
-        if id(q) in self.created and self.rule("created-once"):
+        if id(q) in self.minted and self.rule("mint-once"):
             return
-        self.created.add(id(q))
+        self.minted.add(id(q))
         self.supply += q.amount
 
     def fits(self, q, w):
         """Whether request q is what the contract rebuilds from the record of withdrawal w."""
         if self.tron:
             return q in w.attempts
-        same = q.kind == "pay" and q.path == w.lane and q.amount == w.amount
-        return same and (q.number == w.number or not (self.rule("same-number") and self.rule("one-number")))
+        same = q.kind == "pay" and q.path == w.payout and q.amount == w.amount
+        return same and (q.nonce == w.nonce or not (self.rule("match-nonce") and self.rule("one-nonce")))
 
-    def finish(self, q, w):
-        if w.state != "open" or not q.answered or not self.fits(q, w):
+    def settle(self, q, w):
+        if w.state != "open" or not q.attested or not self.fits(q, w):
             return
         if q.outcome == EXECUTED:
             w.state = "paid"
@@ -104,26 +104,26 @@ class Game:
             w.state = "returned"
             self.supply += w.amount
 
-    # What the outside network does
+    # What the external chain does
 
-    def land(self, q, fail=False):
+    def land(self, q, force_fail=False):
         if q.outcome:
             return
         if self.tron:
-            if self.now >= q.ends:
+            if self.now >= q.expires:
                 q.outcome = UNVIABLE
                 return
         else:
-            used = self.used_numbers.get(q.path, 0)
-            if used > q.number:
+            used = self.used_nonces.get(q.path, 0)
+            if used > q.nonce:
                 q.outcome = UNVIABLE
-            if used != q.number:
+            if used != q.nonce:
                 return
-            self.used_numbers[q.path] = q.number + 1
+            self.used_nonces[q.path] = q.nonce + 1
         source = self.main if q.kind == "pay" else self.at_deposit.get(q.path, 0)
-        if fail or source < q.amount:
-            if q.kind == "pay" and not fail:
-                raise Broken("the main address cannot pay")
+        if force_fail or source < q.amount:
+            if q.kind == "pay" and not force_fail:
+                raise InvariantViolation("the main address cannot pay")
             q.outcome = FAILED
             return
         q.outcome = EXECUTED
@@ -132,99 +132,99 @@ class Game:
             q.withdrawal.payments += 1
         else:
             self.at_deposit[q.path] -= q.amount
-            if q.kind == "collect":
+            if q.kind == "credit":
                 self.main += q.amount
 
     # What must hold after every step
 
     def check(self):
-        waiting = sum(q.amount for q in self.requests
-                      if q.kind == "collect" and q.outcome == EXECUTED and id(q) not in self.created)
+        to_mint = sum(q.amount for q in self.requests
+                      if q.kind == "credit" and q.outcome == EXECUTED and id(q) not in self.minted)
         owed = sum(w.amount for w in self.withdrawals if w.state != "returned" and not w.payments)
-        if self.main != self.supply + waiting + owed:
-            raise Broken(f"backing: {self.main} held, {self.supply} in hands, {waiting} to create, {owed} owed")
+        if self.main != self.supply + to_mint + owed:
+            raise InvariantViolation(f"backing: {self.main} at the main address, {self.supply} held by users, {to_mint} to mint, {owed} owed")
         for w in self.withdrawals:
             if w.payments > 1:
-                raise Broken("a withdrawal was paid twice")
+                raise InvariantViolation("a withdrawal was paid twice")
             if w.payments and w.state == "returned":
-                raise Broken("a withdrawal was paid and returned")
+                raise InvariantViolation("a withdrawal was paid and returned")
             if w.state == "paid" and not w.payments:
-                raise Broken("a withdrawal was closed and never paid")
+                raise InvariantViolation("a withdrawal was settled and never paid")
 
     def step(self):
         r, self.now = self.r, self.now + 1
         a = r.random()
         deposit = ("deposit", r.randint(0, 3))
-        near = self.used_numbers.get(deposit, 0) + r.randint(0, 2)
+        near = self.used_nonces.get(deposit, 0) + r.randint(0, 2)
         if a < .12:
             self.at_deposit[deposit] = self.at_deposit.get(deposit, 0) + r.randint(1, 50)
         elif a < .32:
-            self.ask("collect", deposit, near, r.randint(1, 60))
+            self.request("credit", deposit, near, r.randint(1, 60))
         elif a < .36:
-            self.ask("send out", deposit, near, r.randint(1, 60))
+            self.request("reclaim", deposit, near, r.randint(1, 60))
         elif a < .50:
             if self.supply:
-                self.withdraw(("lane", r.randint(0, 2)), min(self.supply, r.choice((5, 5, 5, r.randint(1, self.supply)))))
+                self.withdraw(("payout", r.randint(0, 2)), min(self.supply, r.choice((5, 5, 5, r.randint(1, self.supply)))))
         elif a < .56 and self.requests:
             q = r.choice(self.requests)
-            q.answered = q.outcome is not None and (q.answered or self.rule("ask-again"))
+            q.attested = q.outcome is not None and (q.attested or self.rule("request-again"))
         elif a < .60 and self.withdrawals:
             w = r.choice(self.withdrawals)
             if w.state == "open":
-                self.send_again(w)
+                self.resubmit(w)
         elif a < .80 and self.requests:
             q = r.choice(self.requests)
-            self.land(q, fail=r.random() < .15)
-            q.answered = q.outcome is not None and (q.answered or r.random() < .75)
+            self.land(q, force_fail=r.random() < .15)
+            q.attested = q.outcome is not None and (q.attested or r.random() < .75)
         elif self.requests:
             q = r.choice(self.requests)
             self.mint(q)
             for w in self.withdrawals:
                 if w.state == "open" and self.fits(q, w):
-                    self.finish(q, w)
+                    self.settle(q, w)
                     break
-            if not self.rule("answer-first") and self.withdrawals:
+            if not self.rule("attestation-first") and self.withdrawals:
                 w = r.choice(self.withdrawals)
                 if w.state == "open":
                     w.state = "returned"
                     self.supply += w.amount
 
     def end(self):
-        """Every honest person now finishes, from signed answers alone."""
-        def answer(q):
-            if self.rule("ask-again"):
-                q.answered = q.outcome is not None
-            return q.answered
+        """Every honest user now finishes, from signed attestations alone."""
+        def attested(q):
+            if self.rule("request-again"):
+                q.attested = q.outcome is not None
+            return q.attested
         for _ in range(4000):
             self.now += 25
-            pending = [w for w in self.withdrawals if w.state == "open" and not w.payments]
-            late = [q for q in self.requests if q.kind == "collect" and q.outcome == EXECUTED and id(q) not in self.created]
-            if not pending and not late:
+            unpaid = [w for w in self.withdrawals if w.state == "open" and not w.payments]
+            unminted = [q for q in self.requests if q.kind == "credit" and q.outcome == EXECUTED and id(q) not in self.minted]
+            if not unpaid and not unminted:
                 break
-            for w in sorted(pending, key=lambda x: x.number):
+            for w in sorted(unpaid, key=lambda x: x.nonce):
                 over = [q for q in w.attempts if q.outcome == FAILED or self.tron and q.outcome == UNVIABLE]
                 if over:
-                    if answer(over[0]):
-                        self.finish(over[0], w)
+                    if attested(over[0]):
+                        self.settle(over[0], w)
                 else:
                     self.land(w.attempts[-1])
-            for q in late:
-                if answer(q):
+            for q in unminted:
+                if attested(q):
                     self.mint(q)
             self.check()
         else:
-            raise Broken("somebody is stuck")
+            raise InvariantViolation("a deposit or withdrawal cannot progress")
         for path, amount in self.at_deposit.items():
             if amount:
-                q = self.ask("collect", path, self.used_numbers.get(path, 0), amount)
+                q = self.request("credit", path, self.used_nonces.get(path, 0), amount)
                 self.land(q)
-                q.answered = True
+                q.attested = True
                 self.mint(q)
         self.check()
         if self.main != self.supply:
-            raise Broken("the backing does not equal the tokens at the end")
+            raise InvariantViolation("the backing does not equal the tokens at the end")
 
-    def play(self, steps=400):
+    def run(self, steps=400):
         for _ in range(steps):
             self.step()
             self.check()
@@ -234,26 +234,26 @@ class Game:
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--games", type=int, default=2000)
+    p.add_argument("--runs", type=int, default=2000)
     p.add_argument("--break-each", action="store_true")
     a = p.parse_args()
     if not a.break_each:
         for tron in (False, True):
-            total = sum(Game(seed, tron, None).play() for seed in range(a.games))
-            print(f"{'tron' if tron else 'ethereum'}: {a.games} games, {total} withdrawals, every rule held")
+            total = sum(Simulation(seed, tron, None).run() for seed in range(a.runs))
+            print(f"{'tron' if tron else 'ethereum'}: {a.runs} runs, {total} withdrawals, every rule held")
         return 0
     missed = 0
     for name, what in RULES.items():
         for tron in ((False,) if "Ethereum" in what else (False, True)):
             caught = None
-            for seed in range(a.games):
+            for seed in range(a.runs):
                 try:
-                    Game(seed, tron, name).play()
-                except Broken as e:
-                    caught = f"game {seed}: {e}"
+                    Simulation(seed, tron, name).run()
+                except InvariantViolation as e:
+                    caught = f"run {seed}: {e}"
                     break
             missed += caught is None
-            print(f"{'tron' if tron else 'ethereum':8} without {name:14} {'caught, ' + caught if caught else 'NOT CAUGHT'}")
+            print(f"{'tron' if tron else 'ethereum':8} without {name:18} {'caught, ' + caught if caught else 'NOT CAUGHT'}")
     return 1 if missed else 0
 
 

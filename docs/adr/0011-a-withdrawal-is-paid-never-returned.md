@@ -2,32 +2,32 @@
 
 Status: **proposed**, 27 December 2026. For the lockbox design only.
 
-## The situation
+## Context
 
-A withdrawal can fail outside, for example because the token refuses the address. Its owner then needs a way on. In mpc-custody the token comes back on the answer "failed". Here several payments of one withdrawal may be signed at once, from several addresses, because anybody can have it sent again.
+A withdrawal can fail on the external chain, for example because the token rejects the destination address. Its owner then needs another way to complete it. In mpc-custody the token is minted back on the attestation "failed". In the lockbox design several payments of one withdrawal may be signed at once, from several addresses, because anyone can resubmit it.
 
-## The decision
+## Decision
 
-A withdrawal stays a withdrawal until it is paid. The token never comes back. If the address does not work, the owner names another, and shows with [a ticket](0009-a-ticket-shows-who-the-owner-is.md) that he is the owner. Anyone then has the payment sent again.
+A withdrawal stays a withdrawal until it is paid. The bridged token is never returned. If the destination address does not work, the owner names another one, and proves ownership with [a ticket](0009-a-ticket-proves-ownership.md). Anyone can then resubmit the payment.
 
-## What follows
+## Consequences
 
-- Nothing on Midnight waits for an answer about a payment, so none can be missed, and there is no step to close a withdrawal.
-- Paying twice does not depend on any answer at all.
-- A person who wants the token back after all withdraws to his own outside address and comes in again.
-- Every withdrawal's record stays for ever, 102 bytes, because an id must never be used twice.
-- If the messenger is gone, the token of a withdrawal that was not paid is gone too. It could not have been cashed.
+- Nothing on Midnight waits for an attestation about a payment, so none can be missed, and there is no step to settle a withdrawal.
+- Protection against paying twice does not depend on any attestation.
+- A user who wants the bridged token back after all withdraws to their own external address and deposits again.
+- The record of every withdrawal stays permanently, 102 bytes, because an id must never be used twice.
+- If Sig Network is gone, the bridged token of a withdrawal that was not paid is gone too. It could not have been redeemed.
 
-## What was refused
+## Alternatives considered
 
 | Instead | Why not |
 |---|---|
-| Return the token on the answer "failed" | one payment failed, and another that is signed already may still work. The person would have both |
-| A second function in the lockbox that cancels an id, whose answer returns the token | it works. It is one more function, one more circuit and one more request, for what a new address does as well |
-| Only one payment for each withdrawal, as mpc-custody has on Tron | then nobody but the holder of the secret could help, or one stuck payment would hold it up |
-| An end time in the order to pay, as the order to count has | an order to pay harms nobody by landing late, and one that is signed when the messenger stops can still be used. The price: after a change of address the old one can still be paid, and the optional rescue cannot take payments as a sign of life |
-| A secret that lets its holder change the address | if it is lost and the address refuses, the money is stuck for good |
+| Return the token on the attestation "failed" | one payment failed, and another that is already signed may still succeed. The user would have both the token and the funds |
+| A second function in the lockbox that cancels an id, whose attestation returns the token | it works. It is one more function, one more circuit and one more request, for what a new destination address also achieves |
+| Only one payment for each withdrawal, as mpc-custody has on Tron | then no one but the holder of the secret could help, or one blocked payment would hold up the withdrawal |
+| A deadline in the order to pay, as the order to credit has | a payment that lands late harms no one, and an order that is already signed when Sig Network stops can still be used. The price: after a change of destination the old address can still be paid, and the optional recovery cannot treat payments as activity |
+| A secret that lets its holder change the address | if it is lost and the address rejects the transfer, the funds are locked permanently |
 
-## What shows it
+## Evidence
 
-A refused payment, the ticket, the new address and the payment after it were run in the [local machine](../../experiments/lockbox-contracts/). `new-address` and `send-again` in the [model](../../experiments/lockbox-model/): without either, games end stuck.
+A rejected payment, the ticket, the new address and the payment after it were run in [local tests](../../experiments/lockbox-contracts/). The rules `change-destination` and `resubmit` in the [model](../../experiments/lockbox-model/): without either, some runs cannot finish.

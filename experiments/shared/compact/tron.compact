@@ -1,18 +1,18 @@
-// An order and the caller's Tron fields, made into the exact Tron request the signers read.
+// Turns an order and the caller's transaction fields into the exact Tron request that Sig Network reads.
 
-export struct Fees { refBytes: Bytes<2>; refHash: Bytes<8>; made: Uint<64>; ends: Uint<64>; limit: Uint<64>; }
+export struct TxFields { refBlockBytes: Bytes<2>; refBlockHash: Bytes<8>; timestamp: Uint<64>; expiration: Uint<64>; feeLimit: Uint<64>; }
 
-circuit built<#N>(sender: ContractAddress, o: Order<N>, f: Fees): SignBidirectionalEventV1<TronTriggerSmartContractTxParams<N>, 32, 0> {
+circuit buildRequest<#N>(sender: ContractAddress, order: Order<N>, fields: TxFields): SignBidirectionalEventV1<TronTriggerSmartContractTxParams<N>, 32, 0> {
   const tx = TronTriggerSmartContractTxParams<N> {
-    refBlockBytes: f.refBytes, refBlockHash: f.refHash, timestamp: f.made, expiration: (f.ends * 1000) as Uint<64>,
-    feeLimit: f.limit, contractAddress: tronAddress(o.target), callValue: 0,
-    calldata: some<EvmCalldata<N>>(EvmCalldata<N> { selector: o.selector, noWords: o.wordCount, words: o.words }) };
+    refBlockBytes: fields.refBlockBytes, refBlockHash: fields.refBlockHash, timestamp: fields.timestamp, expiration: (fields.expiration * 1000) as Uint<64>,
+    feeLimit: fields.feeLimit, contractAddress: tronAddress(order.target), callValue: 0,
+    calldata: some<EvmCalldata<N>>(EvmCalldata<N> { selector: order.selector, noWords: order.wordCount, words: order.words }) };
   assertTronTriggerSmartContractTxParamsV1<N>(tx);
   return constructSignBidirectionalEventV1<TronTriggerSmartContractTxParams<N>, 32>(
-    2, sender, o.path, MPCSignatureAlgorithm.ecdsa, TxParamType.tronTriggerSmartContract, tx, tronCaip2Id(),
-    MPCDestination.unused, pad(64, ""), schemaOf(o.returnsValue));
+    2, sender, order.path, MPCSignatureAlgorithm.ecdsa, TxParamType.tronTriggerSmartContract, tx, tronCaip2Id(),
+    MPCDestination.unused, pad(64, ""), schemaOf(order.returnsValue));
 }
 
-circuit idOf<#N>(r: SignBidirectionalEventV1<TronTriggerSmartContractTxParams<N>, 32, 0>): RequestId {
-  return calculateTronTriggerSmartContractRequestIdV1<N, 32>(r);
+circuit requestIdOf<#N>(request: SignBidirectionalEventV1<TronTriggerSmartContractTxParams<N>, 32, 0>): RequestId {
+  return calculateTronTriggerSmartContractRequestIdV1<N, 32>(request);
 }

@@ -1,0 +1,56 @@
+// The requester. `Params` is the external chain's transaction type, and comes from the including file.
+
+export ledger requests: SignBidirectionalEventMapV1<Params, 32>;
+export ledger requestedAt: Map<RequestId, Uint<64>>;
+export ledger tokenContract: TokenContract;
+export ledger paired: Boolean;
+
+contract TokenContract {
+  circuit requestCredit(token: Bytes<20>, amount: Uint<64>, to: UserAddress, depositId: Uint<64>, deadline: Uint<64>, secret: Bytes<32>): Order<5>;
+  circuit withdraw(token: Bytes<20>, amount: Uint<64>, destination: Bytes<20>, owner: UserAddress, secret: Bytes<32>): Order<5>;
+  circuit resubmitWithdrawal(withdrawalId: Bytes<32>, secret: Bytes<32>): Order<5>;
+}
+
+export circuit pair(contractRef: TokenContract): [] {
+  assert(!paired, "already paired");
+  tokenContract = disclose(contractRef);
+  paired = true;
+}
+
+circuit submit(signer: SignetSigner, now: Uint<64>, order: Order<5>, fields: TxFields): RequestId {
+  assert(blockTimeLte(now) && blockTimeGte((now - 600) as Uint<64>), "timestamp out of range");
+  const request = buildRequest<5>(kernel.self(), order, fields);
+  const id = requestIdOf<5>(request);
+  requests.insert(id, request);
+  requestedAt.insert(id, now);
+  signer.signBidirectional(id, constructSignBidirectionalEventNotificationV1(kernel.self(), 1, [0, 0, 0, 0]));
+  return id;
+}
+
+export circuit requestCredit(signer: SignetSigner, now: Uint<64>, token: Bytes<20>, amount: Uint<64>, to: UserAddress, depositId: Uint<64>, deadline: Uint<64>, secret: Bytes<32>, fields: TxFields): RequestId {
+  assert(paired, "not paired");
+  const order = tokenContract.requestCredit(disclose(token), disclose(amount), disclose(to), disclose(depositId), disclose(deadline), disclose(secret));
+  return submit(disclose(signer), disclose(now), disclose(order), disclose(fields));
+}
+
+export circuit withdraw(signer: SignetSigner, now: Uint<64>, token: Bytes<20>, amount: Uint<64>, destination: Bytes<20>, owner: UserAddress, secret: Bytes<32>, fields: TxFields): RequestId {
+  assert(paired, "not paired");
+  const order = tokenContract.withdraw(disclose(token), disclose(amount), disclose(destination), disclose(owner), disclose(secret));
+  return submit(disclose(signer), disclose(now), disclose(order), disclose(fields));
+}
+
+export circuit resubmitWithdrawal(signer: SignetSigner, now: Uint<64>, withdrawalId: Bytes<32>, secret: Bytes<32>, fields: TxFields): RequestId {
+  assert(paired, "not paired");
+  const order = tokenContract.resubmitWithdrawal(disclose(withdrawalId), disclose(secret));
+  return submit(disclose(signer), disclose(now), disclose(order), disclose(fields));
+}
+
+export circuit prune(ids: Vector<4, RequestId>): [] {
+  for (const entry of ids) {
+    const id = disclose(entry);
+    if (requests.member(id) && blockTimeGte((requestedAt.lookup(id) + 3600) as Uint<64>)) {
+      requests.remove(id);
+      requestedAt.remove(id);
+    }
+  }
+}

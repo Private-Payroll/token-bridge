@@ -1,15 +1,15 @@
-// What a token contract hands to its asker: one call to one outside contract, from one address of the bridge.
+// What a token contract hands to its requester: one call to one external contract, from one address of the bridge.
 struct Order<#N> {
   chainId: Uint<64>; // Ethereum only. Tron has no such field, and it is 0 there.
   path: Bytes<32>;
-  target: Bytes<20>; // the outside contract that is called
+  target: Bytes<20>; // the external contract that is called
   selector: Bytes<4>;
   wordCount: Uint<16>;
   words: Vector<N, Bytes<32>>;
   returnsValue: Boolean;
 }
 
-circuit tagged(tag: Uint<8>, h: Bytes<32>): Bytes<32> { return Bytes[tag, ...slice<31>(h, 0)]; }
+circuit tagged(tag: Uint<8>, hash: Bytes<32>): Bytes<32> { return Bytes[tag, ...slice<31>(hash, 0)]; }
 
 circuit schemaOf(returnsValue: Boolean): Bytes<32> {
   return returnsValue ? "[{\"name\":\"ok\",\"type\":\"uint256\"}]" : pad(32, "");

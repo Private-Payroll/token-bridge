@@ -1,47 +1,47 @@
-# The mpc-custody rules in a small model
+# mpc-custody: randomised model tests
 
-## What it asks
+## Questions
 
-Do the rules of the [mpc-custody design](../../docs/designs/mpc-custody/README.md) keep the money right, whatever order things happen in? And is each rule needed?
+Do the rules of the [mpc-custody design](../../docs/designs/mpc-custody/README.md) keep the funds right, whatever order things happen in? And is each rule needed?
 
-A game has four deposit addresses, three lanes, one main address and an outside network with nonces (Ethereum) or expiry (Tron). For 400 steps something random happens: money arrives, somebody counts too much or with the wrong number, a transfer lands, fails or expires, one answer in four is lost, a stranger acts first, two equal withdrawals wait at once. After every step it checks the [money invariants](../../docs/designs/mpc-custody/invariants.md#money). Then every person has to finish from signed answers alone.
+Each simulated run has four deposit addresses, three payout addresses, one main address and an external chain with nonces (Ethereum) or expiration (Tron). For 400 steps something random happens: funds arrive, someone requests too large an amount or uses the wrong nonce, a transfer lands, fails or expires, one attestation in four is lost, a third party acts first, two equal withdrawals wait at once. After every step it checks the [funds invariants](../../docs/designs/mpc-custody/invariants.md#funds). Then every user has to finish from signed attestations alone.
 
-## How to run it
+## Running the tests
 
 Python 3.9 or later. Nothing to install.
 
 ```sh
-python3 model.py --games 20000    # about two minutes
+python3 model.py --runs 20000    # about two minutes
 python3 model.py --break-each     # leaves out one rule at a time
 ```
 
-## What it printed
+## Results
 
 ```text
-ethereum: 20000 games, 219114 withdrawals, every rule held
-tron: 20000 games, 131900 withdrawals, every rule held
+ethereum: 20000 runs, 219114 withdrawals, every rule held
+tron: 20000 runs, 131900 withdrawals, every rule held
 ```
 
 ```text
-ethereum without ask-again      caught, game 0: somebody is stuck
-tron     without ask-again      caught, game 1: somebody is stuck
-ethereum without created-once   caught, game 0: backing: 372 held, 57 in hands, 248 to create, 124 owed
-tron     without created-once   caught, game 1: backing: 56 held, 2 in hands, 54 to create, 2 owed
-ethereum without executed-only  caught, game 0: backing: 75 held, 46 in hands, 75 to create, 0 owed
-tron     without executed-only  caught, game 0: backing: 0 held, 59 in hands, 0 to create, 0 owed
-ethereum without one-number     caught, game 0: somebody is stuck
-ethereum without next-number    caught, game 0: somebody is stuck
-ethereum without same-number    caught, game 6: a withdrawal was closed and never paid
-ethereum without no-unviable    caught, game 4: backing: 72 held, 5 in hands, 59 to create, 13 owed
-ethereum without answer-first   caught, game 0: backing: 75 held, 3 in hands, 75 to create, 0 owed
-tron     without answer-first   caught, game 0: backing: 54 held, 20 in hands, 2 to create, 37 owed
+ethereum without request-again      caught, run 0: a deposit or withdrawal cannot progress
+tron     without request-again      caught, run 1: a deposit or withdrawal cannot progress
+ethereum without mint-once          caught, run 0: backing: 372 at the main address, 57 held by users, 248 to mint, 124 owed
+tron     without mint-once          caught, run 1: backing: 56 at the main address, 2 held by users, 54 to mint, 2 owed
+ethereum without executed-only      caught, run 0: backing: 75 at the main address, 46 held by users, 75 to mint, 0 owed
+tron     without executed-only      caught, run 0: backing: 0 at the main address, 59 held by users, 0 to mint, 0 owed
+ethereum without one-nonce          caught, run 0: a deposit or withdrawal cannot progress
+ethereum without next-nonce         caught, run 0: a deposit or withdrawal cannot progress
+ethereum without match-nonce        caught, run 6: a withdrawal was settled and never paid
+ethereum without no-unviable        caught, run 4: backing: 72 at the main address, 5 held by users, 59 to mint, 13 owed
+ethereum without attestation-first  caught, run 0: backing: 75 at the main address, 3 held by users, 75 to mint, 0 owed
+tron     without attestation-first  caught, run 0: backing: 54 at the main address, 20 held by users, 2 to mint, 37 owed
 ```
 
-Each game is fixed by its number, so you should get the same text.
+Each run is fixed by its number, so you should get the same text.
 
-## What it does not show
+## Limitations
 
 - **It is not the contracts.** It has the same rules written again, more simply. Whether the contracts follow them is what [the other experiment](../mpc-custody-contracts/README.md) checks.
-- **It assumes that a lost answer can be asked for again.** With that taken out it gets stuck, as it should. Whether it is true is [N5](../../docs/open-questions.md#for-sig-network).
-- It knows nothing of fee money, lanes being opened, tickets, storage, requests the signers ignore, a listed token that takes a cut, or false answers.
-- Random games find faults. They do not prove that there are none.
+- **It assumes that a lost attestation can be recovered by requesting again.** With that taken out, a deposit or withdrawal cannot progress, as expected. Whether it is true is [N5](../../docs/open-questions.md#for-sig-network).
+- It knows nothing of gas funds, payout addresses being opened, tickets, storage, requests Sig Network ignores, a supported token that takes a transfer fee, or false attestations.
+- Random runs find faults. They do not prove that there are none.

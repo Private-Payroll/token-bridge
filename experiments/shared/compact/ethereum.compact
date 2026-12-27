@@ -1,18 +1,18 @@
-// An order and the caller's fees, made into the exact Ethereum request the signers read.
+// Turns an order and the caller's transaction fields into the exact Ethereum request that Sig Network reads.
 
-export struct Fees { nonce: Uint<64>; tip: Uint<128>; cap: Uint<128>; gas: Uint<64>; }
+export struct TxFields { nonce: Uint<64>; maxPriorityFeePerGas: Uint<128>; maxFeePerGas: Uint<128>; gasLimit: Uint<64>; }
 
-circuit built<#N>(sender: ContractAddress, o: Order<N>, f: Fees): SignBidirectionalEventV1<EvmType2TxParams<N, 0, 0>, 32, 0> {
+circuit buildRequest<#N>(sender: ContractAddress, order: Order<N>, fields: TxFields): SignBidirectionalEventV1<EvmType2TxParams<N, 0, 0>, 32, 0> {
   const tx = EvmType2TxParams<N, 0, 0> {
-    chainId: o.chainId, nonce: f.nonce, maxPriorityFeePerGas: f.tip, maxFeePerGas: f.cap, gasLimit: f.gas,
-    to: o.target, value: 0,
-    calldata: some<EvmCalldata<N>>(EvmCalldata<N> { selector: o.selector, noWords: o.wordCount, words: o.words }),
+    chainId: order.chainId, nonce: fields.nonce, maxPriorityFeePerGas: fields.maxPriorityFeePerGas, maxFeePerGas: fields.maxFeePerGas, gasLimit: fields.gasLimit,
+    to: order.target, value: 0,
+    calldata: some<EvmCalldata<N>>(EvmCalldata<N> { selector: order.selector, noWords: order.wordCount, words: order.words }),
     accessListEntryCount: 0, accessList: default<Vector<0, EvmAccessListEntry<0>>> };
   return constructSignBidirectionalEventV1<EvmType2TxParams<N, 0, 0>, 32>(
-    2, sender, o.path, MPCSignatureAlgorithm.ecdsa, TxParamType.evmType2, tx, ethereumCaip2Id(),
-    MPCDestination.unused, pad(64, ""), schemaOf(o.returnsValue));
+    2, sender, order.path, MPCSignatureAlgorithm.ecdsa, TxParamType.evmType2, tx, ethereumCaip2Id(),
+    MPCDestination.unused, pad(64, ""), schemaOf(order.returnsValue));
 }
 
-circuit idOf<#N>(r: SignBidirectionalEventV1<EvmType2TxParams<N, 0, 0>, 32, 0>): RequestId {
-  return calculateEvmType2RequestIdV1<N, 0, 0, 32>(r);
+circuit requestIdOf<#N>(request: SignBidirectionalEventV1<EvmType2TxParams<N, 0, 0>, 32, 0>): RequestId {
+  return calculateEvmType2RequestIdV1<N, 0, 0, 32>(request);
 }
